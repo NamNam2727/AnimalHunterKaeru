@@ -409,10 +409,12 @@
     }
     var range = selectedBoss.vision * (p.muddy > 0 ? .62 : 1);
     if (d > range) return false;
-    if (p.stealth && selectedBoss.id !== 'snake' && d > 2.3) return false;
     if (selectedBoss.fov >= Math.PI * 2) return d < range * .55;
     var ang = Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing));
-    return ang < selectedBoss.fov / 2;
+    if (ang >= selectedBoss.fov / 2) return false;
+    // アマガエルのステルスは視界内でも効く。目の前（近距離の正面）だけは見破られる
+    if (p.stealth && selectedBoss.id !== 'snake' && d > 1.9) return false;
+    return true;
   }
   function discoverBoss(reason) {
     var b = S.boss;
@@ -425,13 +427,31 @@
     b.lastKnown.copy(S.player.pos);
     b.alertT = 0;
   }
+  function beginSearchAround(center) {
+    var b = S.boss;
+    var a = Math.random() * Math.PI * 2;
+    var r = 3.2 + Math.random() * 2.8;
+    b.searchPoint = new THREE.Vector3(center.x + Math.sin(a) * r, 0, center.z + Math.cos(a) * r);
+    clampArena(b.searchPoint);
+    b.searchPhase = 'go';
+    b.searchT = 0;
+  }
   function alertBoss(directionAngle) {
     var b = S.boss;
     if (b.state === 'discovered' || b.state === 'confused') return;
-    b.state = 'alert'; b.stateT = 0; b.alertT = 6;
+    b.state = 'alert'; b.stateT = 0; b.alertT = 7;
     // 攻撃方向へは一瞬で振り向かず、生き物の速度で向き直る
     b.lookAngle = directionAngle;
     b.lastKnown.copy(S.player.pos);
+    // 居場所を正確に知っているわけではない。攻撃が来た方向の辺りを捜索する
+    var dist = 3 + Math.random() * 2.2;
+    var side = (Math.random() - .5) * 3;
+    b.searchPoint = new THREE.Vector3(
+      b.pos.x + Math.sin(directionAngle) * dist + Math.cos(directionAngle) * side, 0,
+      b.pos.z + Math.cos(directionAngle) * dist - Math.sin(directionAngle) * side);
+    clampArena(b.searchPoint);
+    b.searchPhase = 'go';
+    b.searchT = 0;
   }
 
   function playerAttack() {
@@ -557,7 +577,16 @@
     b.vibration = pos.clone();
     b.vibrationT = 3.5;
     if (selectedBoss.id === 'snake' && b.state === 'unaware') {
-      b.state = 'alert'; b.stateT = 0; b.alertT = 6;
+      b.state = 'alert'; b.stateT = 0; b.alertT = 7;
+      b.lastKnown.copy(pos);
+      b.searchPoint = pos.clone();
+      b.searchPhase = 'go'; b.searchT = 0;
+    } else if (selectedBoss.id === 'snake' && b.state === 'alert' && b.searchPhase === 'look') {
+      // 新しい振動を感じたら、そちらを調べに行く
+      b.lastKnown.copy(pos);
+      b.searchPoint = pos.clone();
+      b.searchPhase = 'go'; b.searchT = 0;
+      b.alertT = Math.max(b.alertT, 4);
     }
   }
 
@@ -636,7 +665,8 @@
     if (b.state === 'confused') {
       b.confusedT -= dt;
       if (b.confusedT <= 0) {
-        b.state = 'alert'; b.alertT = 5; b.stateT = 0;
+        b.state = 'alert'; b.alertT = 6; b.stateT = 0;
+        beginSearchAround(b.lastKnown);
         showMsg(selectedBoss.name + 'の混乱が解けた', 1.1);
       }
       return;
@@ -652,12 +682,15 @@
     if (b.state === 'discovered') {
       // アマガエルが視界外でステルスになると見失う
       if (selectedFrog.id === 'ama' && p.stealth) {
-        b.state = 'alert'; b.alertT = 6; b.stateT = 0;
+        b.state = 'alert'; b.alertT = 7; b.stateT = 0;
+        b.lookAngle = b.facing;
+        beginSearchAround(b.lastKnown);
         showMsg('見失った。警戒している', 1.3);
       } else {
         b.alertT += dt;
         if (b.alertT > 5 && d > selectedBoss.vision) {
-          b.state = 'alert'; b.alertT = 5; b.stateT = 0;
+          b.state = 'alert'; b.alertT = 6; b.stateT = 0;
+          beginSearchAround(b.lastKnown);
         }
       }
     } else if (b.state === 'alert') {
@@ -704,12 +737,27 @@
     }
 
     if (b.state === 'alert') {
-      var searchTarget = selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0 ? b.vibration : b.lastKnown;
-      var searchAngle = b.lookAngle !== undefined ? b.lookAngle : angleTo(b.pos, searchTarget);
-      b.facing = turnToward(b.facing, searchAngle, dt * selectedBoss.turn);
-      if (Math.abs(angleDiff(searchAngle, b.facing)) < .08) b.lookAngle = undefined;
-      if (selectedBoss.id === 'snake') moveBossToward(searchTarget, 1.8, dt);
-      else if (dist2D(b.pos, searchTarget) > 2.2) moveBossToward(searchTarget, selectedBoss.id === 'cat' ? 1.5 : 1.1, dt);
+      // 警戒中は居場所を知らない。辺りを歩き回り、止まって見回して捜索する
+      if (!b.searchPoint) beginSearchAround(b.lastKnown);
+      if (b.searchPhase === 'look') {
+        b.searchT -= dt;
+        var scanAngle = (b.scanBase || b.facing) + Math.sin(S.time * 1.6 + b.animSeed) * .85;
+        b.facing = turnToward(b.facing, scanAngle, dt * selectedBoss.turn);
+        if (b.searchT <= 0) beginSearchAround(b.lastKnown);
+        return;
+      }
+      var toPoint = angleTo(b.pos, b.searchPoint);
+      var wantAngle = b.lookAngle !== undefined ? b.lookAngle : toPoint;
+      b.facing = turnToward(b.facing, wantAngle, dt * selectedBoss.turn);
+      if (b.lookAngle !== undefined && Math.abs(angleDiff(b.lookAngle, b.facing)) < .12) b.lookAngle = undefined;
+      var speed = selectedBoss.id === 'cat' ? 1.7 : selectedBoss.id === 'snake' ? 1.8 : 1.25;
+      // 向き直っている間は足が止まる
+      if (Math.abs(angleDiff(toPoint, b.facing)) < 1.0) moveBossToward(b.searchPoint, speed, dt);
+      if (dist2D(b.pos, b.searchPoint) < .7) {
+        b.searchPhase = 'look';
+        b.searchT = 1.1 + Math.random() * .9;
+        b.scanBase = b.facing;
+      }
       return;
     }
 
