@@ -883,7 +883,7 @@
     var d = dist2D(p.pos, atk.target);
     var hit;
     if (atk.type === 'swipe') hit = inFront(4.4, .8);
-    else if (atk.type === 'bite') hit = inFront(4.6, .75);
+    else if (atk.type === 'bite') hit = inFront(6.8, .68);
     else if (atk.type === 'lunge') hit = d <= atk.radius || inFront(4.6, .7);
     else if (atk.type === 'confused') hit = inFront(3.9, 1.0);
     else hit = d <= atk.radius;
@@ -892,6 +892,7 @@
       b.pos.copy(atk.target);
       clampArena(b.pos);
     }
+    if (atk.type === 'bite') b.recoilT = .85;
     if (hit) {
       var landed = damagePlayer(atk.damage, atk.from, '');
       if (atk.type === 'pounce') b.attackCd = Math.max(b.attackCd, .85);
@@ -1182,8 +1183,19 @@
     var p = S.player, b = S.boss;
     if (b.stuckT > 0) return;
     var desired = selectedBoss.id === 'crow' ? 4.8
-      : selectedBoss.id === 'snake' ? 8.5
+      : selectedBoss.id === 'snake' ? 8.2
       : (d < 7.5 ? 5.6 : 11.5);
+    if (b.recoilT > 0) {
+      // 伸ばした体を引き戻すように、すっと後ろへ下がる
+      b.recoilT -= dt;
+      var away = new THREE.Vector3().subVectors(b.pos, p.pos); away.y = 0;
+      if (away.lengthSq() > .01) {
+        away.normalize();
+        b.pos.addScaledVector(away, 3.4 * dt);
+        clampArena(b.pos);
+      }
+      return;
+    }
     var radial = clamp((d - desired) * .55, -1, 1);
     var toP = new THREE.Vector3().subVectors(p.pos, b.pos); toP.y = 0;
     if (toP.lengthSq() < .01) return;
@@ -1237,14 +1249,15 @@
   }
   function updateSnake(dt, d) {
     var p = S.player, b = S.boss;
-    if (d > 10) {
+    if (d > 10.5) {
       moveBossToward(p.pos, 2.65, dt);
-    } else if (d > 6) {
+    } else if (d > 7.4 || (d > 6.2 && Math.random() < .4)) {
       // 大きく体を引いて飛びかかる噛みつき。決まれば巻き付き拘束へ
       startBossAttack('lunge', .85, 20, 3.4, p.pos, '');
       b.attackCd = 2.4;
     } else {
-      startBossAttack('bite', .58, 20, 4.6, p.pos, '');
+      // 長い体を伸ばして、少し遠めから噛みつく
+      startBossAttack('bite', .58, 20, 6.8, p.pos, '');
       b.attackCd = 1.7;
     }
   }
@@ -1667,7 +1680,7 @@
           // 前半身をS字に持ち上げる
           x += Math.sin(i * .72) * .42 * coil * front;
           y += Math.sin(front * Math.PI * .62) * 1.05 * coil * (1 - strike);
-          z += front * .55 * strike - front * .28 * coil * (1 - strike);
+          z += front * 1.7 * strike - front * .28 * coil * (1 - strike);
         }
         seg.position.set(x, y, z);
         seg.rotation.y = -clamp(snakeTurn, -3.4, 3.4) * .016 * i
@@ -1685,7 +1698,7 @@
         u.head.position.set(
           Math.sin(t * waveSpeed) * .14 + (biteAtk ? Math.sin(0) * .2 * coil : 0),
           raise + Math.sin(t * 2.6) * .045,
-          .35 - coil * .38 * (1 - strike) + strike * 1.05);
+          .35 - coil * .38 * (1 - strike) + strike * 2.7);
         u.head.rotation.x = biteAtk ? -.32 * coil * (1 - strike) + .28 * strike : -raise * .32;
         u.head.rotation.y = Math.cos(t * waveSpeed) * .22 + clamp(snakeTurn * .16, -.5, .5);
         u.head.rotation.z = Math.sin(t * waveSpeed) * .06;
