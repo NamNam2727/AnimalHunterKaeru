@@ -323,38 +323,41 @@
       hackle.rotation.x = .85; hackle.rotation.z = -ha * .5;
       g.add(hackle);
     }
-    // 頭：額が平らで、後頭部が張る
-    var head = shaped(.42, featherMat, .9, .92, 1.08, 0, 1.64, .9, function (x, y, z) {
+    // 頭：額が平らで、後頭部が張る。くちばし・目・剛毛は頭のグループに入れて、
+    // 蟻浴で頭を下げた時に顔の部品だけ置いていかれないようにする
+    var head = new THREE.Group(); head.position.set(0, 1.64, .9);
+    var skull = shaped(.42, featherMat, .9, .92, 1.08, 0, 0, 0, function (x, y, z) {
       return [x * (1 - Math.max(0, z) * .2), y * (1 - Math.max(0, y) * .14) + Math.max(0, -z) * .06, z];
     });
-    g.add(head);
+    head.add(skull);
     // くちばし：付け根が太く、先が下へ曲がる3段構成
     var beakMat = mat(0x191b20, { roughness: .26, metalness: .06 });
-    var beakBase = mesh(new THREE.ConeGeometry(.2, .55, 20), beakMat, 0, 1.6, 1.42);
+    var beakBase = mesh(new THREE.ConeGeometry(.2, .55, 20), beakMat, 0, -.04, .52);
     beakBase.rotation.x = Math.PI / 2.08; beakBase.scale.set(.68, 1, 1.12);
-    var beakMid = mesh(new THREE.ConeGeometry(.135, .5, 18), beakMat, 0, 1.55, 1.78);
+    var beakMid = mesh(new THREE.ConeGeometry(.135, .5, 18), beakMat, 0, -.09, .88);
     beakMid.rotation.x = Math.PI / 1.94; beakMid.scale.set(.62, 1, 1);
-    var beakTip = mesh(new THREE.ConeGeometry(.07, .34, 14), mat(0x0c0d10, { roughness: .2 }), 0, 1.46, 2.05);
+    var beakTip = mesh(new THREE.ConeGeometry(.07, .34, 14), mat(0x0c0d10, { roughness: .2 }), 0, -.18, 1.15);
     beakTip.rotation.x = Math.PI / 1.72; beakTip.scale.set(.6, 1, 1);
-    var lowerBeak = mesh(new THREE.ConeGeometry(.12, .82, 16), mat(0x23252c, { roughness: .34 }), 0, 1.43, 1.6);
+    var lowerBeak = mesh(new THREE.ConeGeometry(.12, .82, 16), mat(0x23252c, { roughness: .34 }), 0, -.21, .7);
     lowerBeak.rotation.x = Math.PI / 2.02; lowerBeak.scale.set(.58, 1, .8);
     lowerBeak.name = 'lowerBeak';
-    g.add(beakBase, beakMid, beakTip, lowerBeak);
+    head.add(beakBase, beakMid, beakTip, lowerBeak);
     // 鼻孔を覆う剛毛
     [-1, 1].forEach(function (side) {
       for (var b = 0; b < 5; b++) {
-        var bristle = mesh(new THREE.CylinderGeometry(.006, .003, .3, 5), darkMat, side * (.05 + b * .018), 1.68, 1.38 + b * .03);
+        var bristle = mesh(new THREE.CylinderGeometry(.006, .003, .3, 5), darkMat, side * (.05 + b * .018), .04, .48 + b * .03);
         bristle.rotation.x = Math.PI / 2.35; bristle.rotation.z = side * .18;
-        g.add(bristle);
+        head.add(bristle);
       }
       // 目：濡れた光沢と虹彩の縁
-      var eyeRing = ellipsoid(.095, mat(0x2a2e38, { roughness: .5 }), 1, 1, .5, side * .3, 1.76, 1.14);
-      var eye = ellipsoid(.072, mat(0x1a1208, { roughness: .08, metalness: .1 }), 1, 1, .55, side * .32, 1.76, 1.18);
-      var glint = ellipsoid(.02, mat(0xd8ecff, { emissive: 0xaaccff, emissiveIntensity: 1 }), 1, 1, .4, side * .35, 1.81, 1.24);
-      var brow = shaped(.14, hackleMat, 1.3, .34, .6, side * .29, 1.88, 1.08, function (x, y, z) { return [x, y, z]; });
+      var eyeRing = ellipsoid(.095, mat(0x2a2e38, { roughness: .5 }), 1, 1, .5, side * .3, .12, .24);
+      var eye = ellipsoid(.072, mat(0x1a1208, { roughness: .08, metalness: .1 }), 1, 1, .55, side * .32, .12, .28);
+      var glint = ellipsoid(.02, mat(0xd8ecff, { emissive: 0xaaccff, emissiveIntensity: 1 }), 1, 1, .4, side * .35, .17, .34);
+      var brow = shaped(.14, hackleMat, 1.3, .34, .6, side * .29, .24, .18, function (x, y, z) { return [x, y, z]; });
       brow.rotation.z = side * -.32;
-      g.add(eyeRing, eye, glint, brow);
+      head.add(eyeRing, eye, glint, brow);
     });
+    g.add(head);
     var wingL = featherWing(-1), wingR = featherWing(1);
     wingL.name = 'wingL'; wingR.name = 'wingR';
     g.add(wingL, wingR);
@@ -515,17 +518,19 @@
     }
     var ears = [];
     [-1, 1].forEach(function (side) {
-      // 耳：薄い三角形で、先が少し丸い
-      var ear = shaped(.3, furMat, .95, 1.25, .34, side * .35, .55, -.03, function (x, y, z) {
-        return [x * (1 - Math.max(0, y) * .62), y, z * (1 - Math.abs(x) * .3) + Math.max(0, y) * .12];
-      });
+      // 耳：薄い三角形で、先が少し丸い。内耳も同じグループに入れて、
+      // 警戒で耳を立てた時に内耳だけ置いていかれないようにする
+      var ear = new THREE.Group(); ear.position.set(side * .35, .55, -.03);
+      ear.rotation.z = side * -.16; ear.rotation.y = side * .22;
       ear.userData.side = side;
       ears.push(ear);
-      ear.rotation.z = side * -.16; ear.rotation.y = side * .22;
-      var innerEar = shaped(.19, mat(0xc08a8a, { roughness: .75 }), .8, 1.15, .22, side * .35, .52, .07, function (x, y, z) {
+      var outerEar = shaped(.3, furMat, .95, 1.25, .34, 0, 0, 0, function (x, y, z) {
+        return [x * (1 - Math.max(0, y) * .62), y, z * (1 - Math.abs(x) * .3) + Math.max(0, y) * .12];
+      });
+      var innerEar = shaped(.19, mat(0xc08a8a, { roughness: .75 }), .8, 1.15, .22, 0, -.03, .1, function (x, y, z) {
         return [x * (1 - Math.max(0, y) * .6), y, z];
       });
-      innerEar.rotation.z = side * -.16; innerEar.rotation.y = side * .22;
+      ear.add(outerEar, innerEar);
       // 目：アーモンド型、虹彩のグラデーションと縦瞳孔
       var eyeSocket = ellipsoid(.135, darkFur, 1.15, 1.05, .42, side * .25, .13, .44);
       eyeSocket.rotation.z = side * .18;
@@ -538,7 +543,7 @@
       fang.rotation.x = Math.PI - .12;
       var fangSmall = mesh(new THREE.ConeGeometry(.02, .18, 8), mat(0xf8f2e2, { roughness: .25 }), side * .24, -.4, .5);
       fangSmall.rotation.x = Math.PI;
-      head.add(ear, innerEar, eyeSocket, iris, pupil, glint, brow, fang, fangSmall);
+      head.add(ear, eyeSocket, iris, pupil, glint, brow, fang, fangSmall);
       // ひげの付け根の点と、長いひげ
       for (var w = 0; w < 6; w++) {
         var dot = ellipsoid(.014, darkFur, 1, 1, .5, side * (.14 + (w % 3) * .07), -.16 - Math.floor(w / 3) * .07, .68);
