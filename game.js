@@ -21,6 +21,17 @@
   document.addEventListener('touchstart', function (e) {
     if (e.touches.length > 1) e.preventDefault();
   }, { passive: false });
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (type) {
+    document.addEventListener(type, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+  // 連打の2回目以降で拡大しないよう、短間隔のタッチ終了を止める（ゲーム入力はpointerイベントで受ける）
+  var lastTouchEnd = 0;
+  document.addEventListener('touchend', function (e) {
+    var now = Date.now();
+    if (now - lastTouchEnd < 350) e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   var BOSS_SPEED = 1; // 敵の全行動速度の倍率
@@ -40,6 +51,7 @@
   var CSS = [
     '#ah-root{position:fixed;inset:0;overflow:hidden;background:#071008;font-family:"Hiragino Sans","Noto Sans JP",sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}',
     '#ah-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}',
+    '#ah-root,#ah-root *{touch-action:none;-webkit-user-select:none;user-select:none}',
     '.ah-screen{position:absolute;inset:0;padding:calc(var(--exclusion-height) + 8px) 14px 14px;box-sizing:border-box;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(4,12,6,.72),rgba(4,12,6,.28) 45%,rgba(4,12,6,.82));z-index:5}',
     '.ah-hidden{display:none!important}',
     '.ah-title{text-align:center;line-height:.95;text-shadow:0 3px 14px #000}',
