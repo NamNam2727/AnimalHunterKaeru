@@ -1834,7 +1834,7 @@
     var score;
     if (won) {
       var timeBonus = Math.max(0, 1200 - Math.floor(S.time) * 4);
-      var hpBonus = Math.floor(S.player.hp) * 8;
+      var hpBonus = Math.floor(clamp(S.player.hp / S.player.maxHp, 0, 1) * 600);
       score = Math.floor((selectedBoss.base + timeBonus + hpBonus) * selectedFrog.mult);
     } else {
       score = Math.floor(S.damageDealt * selectedFrog.mult);
