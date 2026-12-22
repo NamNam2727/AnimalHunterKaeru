@@ -508,7 +508,7 @@
     makeEntities();
     var bossFacing = selectedBoss.id === 'crow' ? 2.5 : selectedBoss.id === 'snake' ? -2.2 : 2.9;
     S = {
-      mode: 'hunt', time: 0, msg: '', msgT: 0,
+      mode: 'hunt', time: 0, msg: '', msgT: 0, venomPuddles: [],
       player: {
         pos: new THREE.Vector3(0, 0, 8.5), hp: selectedFrog.hp, maxHp: selectedFrog.hp,
         vel: new THREE.Vector3(), jumpT: -1, jumpDur: .55, jumpFrom: new THREE.Vector3(), jumpTo: new THREE.Vector3(),
@@ -520,7 +520,7 @@
         facing: bossFacing, state: 'unaware', stateT: 0, alertT: 0, confusedT: 0,
         critChain: 0, critWindow: 0, attack: null, attackCd: 1.2, flash: 0,
         lastKnown: new THREE.Vector3(0, 0, 8.5), vibration: null, vibrationT: 0,
-        flyPhase: 'ground', flyT: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10, seq: null, markT: 0, markKind: '', enrageT: 0, enrageStage: 0
+        flyPhase: 'ground', flyT: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10, seq: null, markT: 0, markKind: '', enrageT: 0, enrageStage: 0, venomStage: 0
       },
       input: { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0, startT: 0, maxDist: 0, croaked: false, vec: { x: 0, y: 0 } },
       vibrationEmitT: 0, damageDealt: 0, crits: 0, parries: 0
@@ -723,13 +723,62 @@
     return true;
   }
 
+  // ヘビの毒吐きは攻撃ではなく身を守るため。体力が半分・3分の1を切った時だけ、合計2回まで
+  function checkSnakeVenom() {
+    var b = S.boss;
+    if (selectedBoss.id !== 'snake' || b.hp <= 0) return false;
+    var stage = b.hp <= b.maxHp / 3 ? 2 : b.hp <= b.maxHp / 2 ? 1 : 0;
+    if (stage <= b.venomStage) return false;
+    b.venomStage = stage;
+    b.seq = null;
+    if (S.player.grapple) S.player.grapple = null;
+    b.state = 'discovered'; b.stateT = 0; b.confusedT = 0;
+    b.lastKnown.copy(S.player.pos);
+    b.facing = angleTo(b.pos, S.player.pos);
+    startBossAttack('venom', .8, 14, 2.6, S.player.pos, '');
+    b.attackCd = 2.2;
+    showMsg('ヘビが毒液を吐いた！', 1.6);
+    beep(1500, .35, 'sawtooth', .07, 500);
+    return true;
+  }
+  function spawnVenomPuddle(pos) {
+    var mesh = new THREE.Mesh(
+      new THREE.CircleGeometry(2.6, 28),
+      new THREE.MeshStandardMaterial({ color: 0x7ee83a, transparent: true, opacity: .55, roughness: .25, emissive: 0x2a6600 })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(pos.x, .04, pos.z);
+    scene.add(mesh);
+    S.venomPuddles.push({ pos: pos.clone(), mesh: mesh, life: 12, tick: 0 });
+  }
+  function updateVenomPuddles(dt) {
+    if (!S.venomPuddles) return;
+    for (var i = S.venomPuddles.length - 1; i >= 0; i--) {
+      var pud = S.venomPuddles[i];
+      pud.life -= dt;
+      pud.mesh.material.opacity = Math.min(.55, pud.life * .2);
+      if (pud.life <= 0) {
+        scene.remove(pud.mesh);
+        S.venomPuddles.splice(i, 1);
+        continue;
+      }
+      pud.tick -= dt;
+      if (pud.tick <= 0) {
+        pud.tick = .5;
+        if (S.player.jumpT < 0 && dist2D(S.player.pos, pud.pos) <= 2.6) {
+          damagePlayer(2, pud.pos, '', { unparryable: true, noStun: true });
+        }
+      }
+    }
+  }
+
   function playerAttack() {
     var p = S.player, b = S.boss;
     if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0 || p.stun > 0 || p.grapple) return;
 
     // ヒキガエルの毒パリィ：接触の瞬間にタップ
     // 飛び越え（leap）は攻撃ではないので、パリィの構えは出ない
-    if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done && b.attack.type !== 'leap') || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo' || b.seq.kind === 'peck4')))) {
+    if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done && b.attack.type !== 'leap' && b.attack.type !== 'venom') || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo' || b.seq.kind === 'peck4')))) {
       var untilHit = b.attack ? b.attack.hitAt - S.time : b.seq.nextAt - b.seq.t;
       // 飛びかかり系は、敵の現在位置が遠くても着地点の近くにいればパリィできる
       var parryNear = dist2D(p.pos, b.pos) < 8.5 || (b.attack && dist2D(p.pos, b.attack.target) < 5.5);
@@ -795,7 +844,7 @@
     b.flash = .16;
 
     if (b.hp <= 0) { finishHunt(true, false); return; }
-    if (checkCatEnrage()) { updateHUD(); return; }
+    if (checkCatEnrage() || checkSnakeVenom()) { updateHUD(); return; }
 
     if (crit && b.critChain >= 3) {
       b.state = 'confused'; b.confusedT = 6; b.stateT = 0;
@@ -813,7 +862,7 @@
     updateHUD();
   }
 
-  function damagePlayer(dmg, fromPos, label) {
+  function damagePlayer(dmg, fromPos, label, opts) {
     dmg = Math.round(dmg * BOSS_ATK);
     var p = S.player, b = S.boss;
     if (S.mode !== 'hunt') return false;
@@ -821,7 +870,7 @@
       showMsg('躱した！', .8);
       return false;
     }
-    if (selectedFrog.id === 'hiki' && S.time <= p.parryUntil) {
+    if (!(opts && opts.unparryable) && selectedFrog.id === 'hiki' && S.time <= p.parryUntil) {
       p.parryUntil = -1;
       S.parries++;
       var counter = 20;
@@ -832,14 +881,14 @@
       showMsg('膨らんで毒で反撃！', 1.2);
       beep(520, .25, 'triangle', .12, 980);
       if (b.hp <= 0) finishHunt(true, false);
-      else checkCatEnrage();
+      else { checkCatEnrage(); checkSnakeVenom(); }
       updateHUD();
       return false;
     }
     p.hp = Math.max(0, p.hp - dmg);
     popText('-' + dmg, 'player');
     beep(140, .25, 'sawtooth', .11, 70);
-    if (selectedFrog.id !== 'ushi') {
+    if (selectedFrog.id !== 'ushi' && !(opts && opts.noStun)) {
       var dir = new THREE.Vector3().subVectors(p.pos, fromPos); dir.y = 0;
       if (dir.lengthSq() < .01) dir.set(0, 0, 1);
       dir.normalize();
@@ -917,8 +966,9 @@
       clampArena(b.pos);
     }
     if (atk.type === 'bite') b.recoilT = .85;
+    if (atk.type === 'venom') spawnVenomPuddle(atk.target);
     if (hit) {
-      var landed = damagePlayer(atk.damage, atk.from, '');
+      var landed = damagePlayer(atk.damage, atk.from, '', atk.type === 'venom' ? { unparryable: true } : null);
       if (atk.type === 'pounce') b.attackCd = Math.max(b.attackCd, .85);
       if (landed && p.hp > 0 && atk.type === 'lunge') {
         // 飛びかかり噛みつきが決まったら、体を巻き付けて締め上げる
@@ -995,7 +1045,7 @@
       showMsg('膨らんで毒で反撃！', 1.2);
       endSeq(false);
       if (b.hp <= 0) finishHunt(true, false);
-      else checkCatEnrage();
+      else { checkCatEnrage(); checkSnakeVenom(); }
       updateHUD();
       return;
     }
@@ -1755,7 +1805,7 @@
     }
     if (selectedBoss.id === 'snake' && u.segments) {
       var snakeTurn = preview ? 0 : (S.boss.turnVel || 0);
-      var biteAtk = !preview && S.boss.attack && (S.boss.attack.type === 'bite' || S.boss.attack.type === 'lunge') ? S.boss.attack : null;
+      var biteAtk = !preview && S.boss.attack && (S.boss.attack.type === 'bite' || S.boss.attack.type === 'lunge' || S.boss.attack.type === 'venom') ? S.boss.attack : null;
       var biteP = biteAtk ? clamp((S.time - biteAtk.startAt) / (biteAtk.hitAt - biteAtk.startAt), 0, 1) : 0;
       // 飛びかかる前はS字に上半身を持ち上げ、最後に一気に伸びる
       var coil = biteAtk ? Math.sin(Math.min(biteP / .72, 1) * Math.PI * .5) : 0;
@@ -1985,6 +2035,7 @@
       updateDetection(dt);
       updateBoss(dt);
       updateCrowWind(dt);
+      updateVenomPuddles(dt);
       updateHUD();
     }
     animateEntities(dt);
