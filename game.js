@@ -673,10 +673,16 @@
     }
 
     var seen = isSeenByBoss();
-    var heard = selectedBoss.id === 'cat' && p.moving && p.jumpT < 0 && d < 8.5 && !p.stealth;
-    if (seen || heard) {
-      discoverBoss(heard ? 'sound' : 'sight');
+    if (seen) {
+      discoverBoss('sight');
       return;
+    }
+    // ネコは物音だけでは発見しない。まず音の方を見て、目で確認してから発見する
+    var heard = selectedBoss.id === 'cat' && p.moving && p.jumpT < 0 && d < 8.5 && !p.stealth;
+    if (heard && b.state !== 'discovered' && S.time - (b.lastHeardAt || -9) > 1.2) {
+      b.lastHeardAt = S.time;
+      alertBoss(angleTo(b.pos, p.pos));
+      showMsg('物音に気付いた。こちらを見ている', 1.1);
     }
 
     if (b.state === 'discovered') {
@@ -772,6 +778,9 @@
       return;
     }
     if (b.stuckT > 0) { b.stuckT -= dt; return; }
+    // 向いていない方向へは攻撃しない。まず生き物の速度で向き直る
+    var attackGate = selectedBoss.id === 'snake' ? 1.2 : .75;
+    if (Math.abs(angleDiff(toPlayer, b.facing)) > attackGate) return;
 
     if (selectedBoss.id === 'crow') updateCrow(dt, d);
     else if (selectedBoss.id === 'snake') updateSnake(dt, d);
@@ -803,7 +812,7 @@
     var target = new THREE.Vector3(center.x + Math.cos(a) * 6.5, 0, center.z + Math.sin(a) * 6.5);
     moveBossToward(target, 5.2, dt);
     b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * 1.2);
-    if (b.flyT > 2.4 && !b.attack) {
+    if (b.flyT > 2.4 && !b.attack && Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing)) < .8) {
       startBossAttack('dive', .72, 22, 1.9, p.pos, '急降下！横へ跳べ');
       b.attackCd = 2.6;
       b.flyPhase = 'ground';
