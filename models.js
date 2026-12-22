@@ -407,12 +407,12 @@
         var yy = y < -.35 ? -.35 + (y + .35) * .35 : y;
         return [x * (1 - Math.max(0, y) * .12), yy, z];
       });
-      // 腹板
-      var plate = ellipsoid(r, bellyMat, .92, .3, 1.18, 0, -.52, 0);
+      // 腹板（位置はセグメントの半径に比例させる。絶対値だと体から離れて二重に見える）
+      var plate = ellipsoid(r, bellyMat, .92, .3, 1.18, 0, -r * .58, 0);
       plate.castShadow = false;
       seg.add(plate);
       // 背の稜（キール）
-      var ridge = ellipsoid(r, scaleMat, .22, .34, 1.22, 0, .82, 0);
+      var ridge = ellipsoid(r, scaleMat, .22, .34, 1.22, 0, r * .8, 0);
       ridge.castShadow = false;
       seg.add(ridge);
       seg.userData.index = i;
