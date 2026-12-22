@@ -1109,6 +1109,16 @@
     if (b.seq) { updateSeq(dt); return; }
     if (S.mode !== 'hunt') return;
 
+    // 警戒中でも、体力が半分を切ったカラスは空へ逃げる。
+    // 背後からのクリティカルだけで地上のまま倒し切れてしまうのを防ぐ。
+    // 混乱中はそのまま暴れさせ、混乱が解けて警戒になった時点で飛び立つ。
+    if (selectedBoss.id === 'crow' && b.state === 'alert' && b.flyPhase === 'ground' &&
+        b.hp <= b.maxHp / 2 && !b.attack) {
+      b.flyPhase = 'fly'; b.flyT = 0;
+      showMsg('カラスが飛び立った！', 1.3);
+      beep(1600, .35, 'sawtooth', .07, 700);
+    }
+
     var d = dist2D(p.pos, b.pos);
     var toPlayer = angleTo(b.pos, p.pos);
 
@@ -1158,6 +1168,7 @@
     }
 
     if (b.state === 'alert') {
+      if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') { updateCrowFlight(dt); return; }
       // 警戒中は居場所を知らない。辺りを歩き回り、止まって見回して捜索する
       if (!b.searchPoint) beginSearchAround(b.lastKnown);
       if (b.searchPhase === 'look') {
@@ -1272,12 +1283,12 @@
   function updateCrowFlight(dt) {
     var p = S.player, b = S.boss;
     b.flyT += dt * BOSS_SPEED;
-    var center = p.pos;
+    var center = b.state === 'discovered' ? p.pos : b.lastKnown;
     var a = S.time * 1.15 * BOSS_SPEED + b.animSeed;
     var target = new THREE.Vector3(center.x + Math.cos(a) * 10, 0, center.z + Math.sin(a) * 10);
     moveBossToward(target, 5.2, dt);
-    b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * 1.2);
-    if (b.flyT > 2.4 && !b.attack && Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing)) < .8) {
+    b.facing = turnToward(b.facing, angleTo(b.pos, center), dt * selectedBoss.turn * 1.2);
+    if (b.state === 'discovered' && b.flyT > 2.4 && !b.attack && Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing)) < .8) {
       startBossAttack('dive', .72, 22, 3.3, p.pos, '');
       b.attackCd = 2.6;
       b.flyPhase = 'ground';
