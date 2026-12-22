@@ -638,8 +638,8 @@
     // ヒキガエルの毒パリィ：接触の瞬間にタップ
     if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done) || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo')))) {
       var untilHit = b.attack ? b.attack.hitAt - S.time : b.seq.nextAt - b.seq.t;
-      if (untilHit <= .18 && untilHit >= -.05 && dist2D(p.pos, b.pos) < 4.6) {
-        p.parryUntil = S.time + .3;
+      if (untilHit <= .30 && untilHit >= -.12 && dist2D(p.pos, b.pos) < 5.2) {
+        p.parryUntil = S.time + .45;
         p.parryT = .45;
         p.attackCd = .35;
         showMsg('毒パリィの構え！', .8);
