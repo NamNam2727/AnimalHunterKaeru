@@ -1195,7 +1195,12 @@
     }
     if (b.attackCd > 0) {
       if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') updateCrowFlight(dt);
-      else positionBoss(dt, d);
+      else if (selectedBoss.id === 'crow' && b.flyPhase === 'ground' && b.hp <= b.maxHp / 2 && !b.seq) {
+        // 体力が半分を切ったら、距離に関係なく飛び立つ
+        b.flyPhase = 'fly'; b.flyT = 0;
+        showMsg('カラスが飛び立った！', 1.3);
+        beep(1600, .35, 'sawtooth', .07, 700);
+      } else positionBoss(dt, d);
       return;
     }
     if (b.seq) return;
@@ -1244,7 +1249,7 @@
   function updateCrow(dt, d) {
     var p = S.player, b = S.boss;
     var enraged = b.hp <= b.maxHp / 2;
-    if (enraged && b.flyPhase === 'ground' && d > 6) {
+    if (enraged && b.flyPhase === 'ground') {
       b.flyPhase = 'fly'; b.flyT = 0;
       showMsg('カラスが飛び立った！', 1.3);
       beep(1600, .35, 'sawtooth', .07, 700);
