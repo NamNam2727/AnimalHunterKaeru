@@ -1070,7 +1070,12 @@
       bossMesh.rotation.z = clamp(-b.turnVel * .07, -.22, .22);
       bossMesh.rotation.x = Math.sin(t * 15) * .06;
     }
-    if (selectedBoss.id === 'cat' && Math.abs(b.turnVel) > .35) {
+    if (selectedBoss.id === 'cat' && b.attack && b.attack.type === 'pounce') {
+      // 飛びかかり中は左右に傾けない。放物線に合わせて前後の傾きだけ
+      var arcP = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
+      bossMesh.rotation.z = 0;
+      bossMesh.rotation.x = arcP > .45 ? -.32 + ((arcP - .45) / .55) * .62 : .12 * arcP / .45;
+    } else if (selectedBoss.id === 'cat' && Math.abs(b.turnVel) > .35) {
       // 前足を軸に、後ろ足の蹴りで体を振る
       bossMesh.position.y += Math.abs(Math.sin(t * 11)) * .07;
       bossMesh.rotation.z = clamp(-b.turnVel * .09, -.3, .3);
@@ -1181,7 +1186,8 @@
       var pounceAtk = !preview && S.boss.attack && S.boss.attack.type === 'pounce' ? S.boss.attack : null;
       var pounceP = pounceAtk ? clamp((S.time - pounceAtk.startAt) / (pounceAtk.hitAt - pounceAtk.startAt), 0, 1) : 0;
       var crouching = pounceAtk && pounceP < .45;
-      var swipeAtk = !preview && S.boss.attack && S.boss.attack.type === 'swipe';
+      var swipeAtk = !preview && S.boss.attack && S.boss.attack.type === 'swipe' ? S.boss.attack : null;
+      var swipeP = swipeAtk ? clamp((S.time - swipeAtk.startAt) / (swipeAtk.hitAt - swipeAtk.startAt), 0, 1) : 0;
       var gait = state === 'discovered' ? 10.5 : state === 'alert' ? 6.5 : 2.4;
       var stride = state === 'discovered' ? .58 : state === 'alert' ? .42 : .12;
       u.legs.forEach(function (leg, i) {
@@ -1192,14 +1198,25 @@
         } else if (crouching) {
           // 飛びかかる前は低く構え、後ろ足で地面を掻く
           leg.rotation.x = i < 2 ? .34 : -.5 + Math.sin(t * 16 + i * Math.PI) * .22;
+        } else if (pounceAtk && pounceP >= .45) {
+          // 空中では前足を前へ伸ばし、後ろ足は蹴ったまま後ろへ流れる
+          leg.rotation.x = i < 2 ? -1.05 : .85;
         } else if (swipeAtk && i === 1) {
-          leg.rotation.x = -1.15 + Math.sin(t * 18) * .35;
+          if (swipeP < .7) {
+            // 猫パンチの前は、前腕を顔の横辺りまで持ち上げる
+            var raiseP = swipeP / .7;
+            leg.rotation.x = -2.25 * (raiseP * raiseP * (3 - 2 * raiseP));
+          } else {
+            // そこから一気に振り下ろす
+            var swingP = (swipeP - .7) / .3;
+            leg.rotation.x = -2.25 + swingP * swingP * 1.65;
+          }
         } else {
           // 対角の脚が一緒に動くネコの歩様
           var phase = (i === 0 || i === 3) ? 0 : Math.PI;
           leg.rotation.x = Math.sin(t * gait + phase) * stride;
         }
-        leg.rotation.z = pivoting ? clamp(catTurn * .04, -.14, .14) : 0;
+        leg.rotation.z = swipeAtk && i === 1 ? .42 * Math.sin(Math.min(swipeP / .7, 1) * Math.PI * .5) : pivoting ? clamp(catTurn * .04, -.14, .14) : 0;
       });
       var bob = Math.abs(Math.sin(t * gait)) * (state === 'discovered' ? .09 : .04);
       var crouchY = crouching ? -.34 : state === 'alert' ? -.13 : 0;
