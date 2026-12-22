@@ -32,9 +32,9 @@
     { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', strength: 4, desc: '北米原産の特定外来生物。最大級の体躯と顎を持ち、攻撃を受けても吹き飛ばず仰け反らない。体力と噛みつきは最強だが、真正面の殴り合いは危険。', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
   ];
   var BOSSES = [
-    { id: 'crow', name: 'カラス', stars: 1, atk: 44, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 360, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.6 },
-    { id: 'snake', name: 'ヘビ', stars: 2, atk: 40, spd: 2.65, desc: 'ピット器官で熱を、地面で振動を感じる。死角はなく、ステルスでも近ければ見つかる。移動や着地の振動で居場所が伝わるので、泥水で体温を誤魔化し、止まって振動を消す工夫が要る。', hp: 640, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 3.4 },
-    { id: 'cat', name: 'ネコ', stars: 3, atk: 68, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 1040, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 3.2 }
+    { id: 'crow', name: 'カラス', stars: 1, atk: 44, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 360, radius: 2.6, scale: 2.3, vision: 16, fov: 2.0, base: 1000, turn: 2.6 },
+    { id: 'snake', name: 'ヘビ', stars: 2, atk: 40, spd: 2.65, desc: 'ピット器官で熱を、地面で振動を感じる。死角はなく、ステルスでも近ければ見つかる。移動や着地の振動で居場所が伝わるので、泥水で体温を誤魔化し、止まって振動を消す工夫が要る。', hp: 640, radius: 1.85, scale: 1.85, vision: 14, fov: Math.PI * 2, base: 2000, turn: 3.4 },
+    { id: 'cat', name: 'ネコ', stars: 3, atk: 68, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 1040, radius: 3.0, scale: 2.2, vision: 19, fov: 1.25, base: 3000, turn: 3.2 }
   ];
 
   var CSS = [
@@ -375,6 +375,7 @@
     bossMesh = selectedBoss.id === 'crow' ? window.AHModels.createCrow()
       : selectedBoss.id === 'snake' ? window.AHModels.createSnake()
       : window.AHModels.createCat();
+    bossMesh.scale.setScalar(selectedBoss.scale);
     scene.add(playerMesh, bossMesh);
   }
   function hideScreens() {
@@ -389,17 +390,19 @@
       // タイトル：カエルと天敵が向かい合う
       playerMesh.position.set(-2.1, 0, 1.2);
       playerMesh.rotation.y = .85;
-      bossMesh.position.set(2.2, 0, -.6);
+      bossMesh.position.set(2.6, 0, -.8);
       bossMesh.rotation.y = Math.PI - .7;
-      camera.position.set(0, 3.6, 11.5);
-      camera.lookAt(0, 1.1, 0);
+      bossMesh.scale.setScalar(selectedBoss.scale * .58);
+      camera.position.set(0, 3.8, 12.5);
+      camera.lookAt(0, 1.2, 0);
     } else if (mode === 'bossSelect') {
       // 討伐対象：中央よりやや左でゆっくり回転
       bossMesh.position.set(-1.85, 0, 0);
       bossMesh.rotation.y = -.55;
+      bossMesh.scale.setScalar(selectedBoss.scale * .66);
       playerMesh.visible = false;
-      camera.position.set(0, 2.7, 9.2);
-      camera.lookAt(0, 1.05, 0);
+      camera.position.set(0, 3.1, 10.4);
+      camera.lookAt(0, 1.25, 0);
     } else {
       // カエル選択：中央よりやや左でゆっくり回転
       playerMesh.position.set(-1.85, 0, 0);
@@ -580,7 +583,7 @@
     var p = S.player, b = S.boss;
     var d = dist2D(p.pos, b.pos);
     if (selectedBoss.id === 'snake') {
-      var heatRange = p.muddy > 0 ? 2.0 : 5.2;
+      var heatRange = p.muddy > 0 ? 3.5 : 8.0;
       if (d < heatRange && p.jumpT < 0) return true;
     }
     var range = selectedBoss.vision * (p.muddy > 0 ? .62 : 1);
@@ -589,7 +592,7 @@
     var ang = Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing));
     if (ang >= selectedBoss.fov / 2) return false;
     // アマガエルのステルスは視界内でも効く。目の前（近距離の正面）だけは見破られる
-    if (p.stealth && selectedBoss.id !== 'snake' && d > 1.9) return false;
+    if (p.stealth && selectedBoss.id !== 'snake' && d > 3.4) return false;
     return true;
   }
   function discoverBoss(reason) {
@@ -606,7 +609,7 @@
   function beginSearchAround(center) {
     var b = S.boss;
     var a = Math.random() * Math.PI * 2;
-    var r = 3.2 + Math.random() * 2.8;
+    var r = 5.5 + Math.random() * 4;
     b.searchPoint = new THREE.Vector3(center.x + Math.sin(a) * r, 0, center.z + Math.cos(a) * r);
     clampArena(b.searchPoint);
     b.searchPhase = 'go';
@@ -621,8 +624,8 @@
     b.lookAngle = directionAngle;
     b.lastKnown.copy(S.player.pos);
     // 居場所を正確に知っているわけではない。攻撃が来た方向の辺りを捜索する
-    var dist = 3 + Math.random() * 2.2;
-    var side = (Math.random() - .5) * 3;
+    var dist = 5 + Math.random() * 3.5;
+    var side = (Math.random() - .5) * 5;
     b.searchPoint = new THREE.Vector3(
       b.pos.x + Math.sin(directionAngle) * dist + Math.cos(directionAngle) * side, 0,
       b.pos.z + Math.cos(directionAngle) * dist - Math.sin(directionAngle) * side);
@@ -636,10 +639,10 @@
     if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0 || p.stun > 0 || p.grapple) return;
 
     // ヒキガエルの毒パリィ：接触の瞬間にタップ
-    if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done) || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo')))) {
+    if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done) || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo' || b.seq.kind === 'peck4')))) {
       var untilHit = b.attack ? b.attack.hitAt - S.time : b.seq.nextAt - b.seq.t;
       // 飛びかかり系は、敵の現在位置が遠くても着地点の近くにいればパリィできる
-      var parryNear = dist2D(p.pos, b.pos) < 5.2 || (b.attack && dist2D(p.pos, b.attack.target) < 3.2);
+      var parryNear = dist2D(p.pos, b.pos) < 8.5 || (b.attack && dist2D(p.pos, b.attack.target) < 5.5);
       if (untilHit <= .30 && untilHit >= -.12 && parryNear) {
         p.parryUntil = S.time + .45;
         p.parryT = .45;
@@ -652,7 +655,7 @@
     var d = dist2D(p.pos, b.pos);
     var biteRange = selectedBoss.radius + 1.25;
     var isBite = d <= biteRange;
-    var tongueRange = 6.6;
+    var tongueRange = 8.2;
     p.attackCd = isBite ? .27 : .46;
     p.stealth = false; p.stillT = 0;
 
@@ -713,7 +716,7 @@
       showMsg('警戒された（クリティカル ' + b.critChain + '/3）', 1.2);
     } else if (b.state !== 'confused') {
       // 正面から殴れば当然見つかる
-      if (seen || dist2D(p.pos, b.pos) < 3.2) discoverBoss('damage');
+      if (seen || dist2D(p.pos, b.pos) < 6) discoverBoss('damage');
       else alertBoss(angleTo(b.pos, p.pos));
     }
     updateHUD();
@@ -813,9 +816,9 @@
     atk.done = true;
     var d = dist2D(p.pos, atk.target);
     var directD = dist2D(p.pos, b.pos);
-    var hit = d <= atk.radius || (atk.type === 'peck' && directD < 2.5) ||
-      (atk.type === 'swipe' && directD < 3.1) || (atk.type === 'bite' && directD < 3.4) ||
-      (atk.type === 'lunge' && directD < 2.6);
+    var hit = d <= atk.radius || (atk.type === 'peck' && directD < 5) ||
+      (atk.type === 'swipe' && directD < 6) || (atk.type === 'bite' && directD < 6.4) ||
+      (atk.type === 'lunge' && directD < 5);
     if (atk.type === 'pounce' || atk.type === 'dive' || atk.type === 'lunge') {
       // 飛びかかった体は、着地点にそのまま残る。元の位置へ戻らない
       b.pos.copy(atk.target);
@@ -856,6 +859,7 @@
   function startSeq(kind) {
     var b = S.boss;
     if (kind === 'talon') b.seq = { kind: kind, t: 0, hits: 3, nextAt: .62 };
+    else if (kind === 'peck4') b.seq = { kind: kind, t: 0, hits: 4, nextAt: .5 };
     else if (kind === 'catCombo') b.seq = { kind: kind, t: 0, hits: 3, nextAt: .62 };
     else if (kind === 'constrict') { b.seq = { kind: kind, t: 0, nextTick: .55 }; S.player.grapple = { taps: 0, kind: kind }; }
     else if (kind === 'catGrapple') { b.seq = { kind: kind, t: 0, nextTick: .75 }; S.player.grapple = { taps: 0, kind: kind }; }
@@ -900,19 +904,19 @@
   function updateSeq(dt) {
     var b = S.boss, p = S.player, seq = b.seq;
     seq.t += dt * BOSS_SPEED;
-    if (seq.kind === 'talon' || seq.kind === 'catCombo') {
+    if (seq.kind === 'talon' || seq.kind === 'catCombo' || seq.kind === 'peck4') {
       b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * .55);
       if (seq.hits > 0 && seq.t >= seq.nextAt) {
-        seq.hits--; seq.nextAt += .34;
-        seqHit(seq.kind === 'talon' ? 9 : 11, seq.kind === 'talon' ? 2.7 : 3.2);
+        seq.hits--; seq.nextAt += seq.kind === 'peck4' ? .42 : .34;
+        seqHit(seq.kind === 'talon' ? 9 : seq.kind === 'peck4' ? 12 : 11, seq.kind === 'talon' ? 5.4 : seq.kind === 'peck4' ? 5.2 : 6.4);
         beep(seq.kind === 'talon' ? 1300 : 500, .12, 'sawtooth', .06, 200);
         if (!b.seq) return;
       }
-      if (seq.t > 1.62) endSeq(false);
+      if (seq.t > (seq.kind === 'peck4' ? 2.05 : 1.62)) endSeq(false);
       return;
     }
     // 拘束中：カエルは敵の正面に引き寄せられ、10回タップで脱出
-    var holdDist = seq.kind === 'constrict' ? 1.55 : 1.95;
+    var holdDist = seq.kind === 'constrict' ? 2.9 : 3.6;
     var hold = new THREE.Vector3(b.pos.x + Math.sin(b.facing) * holdDist, 0, b.pos.z + Math.cos(b.facing) * holdDist);
     clampArena(hold);
     p.pos.lerp(hold, 1 - Math.pow(.0001, dt));
@@ -929,7 +933,7 @@
     var d = dir.length();
     if (d < .05) return 0;
     dir.normalize();
-    b.pos.addScaledVector(dir, Math.min(d, speed * BOSS_SPEED * dt));
+    b.pos.addScaledVector(dir, Math.min(d, speed * 1.4 * BOSS_SPEED * dt));
     clampArena(b.pos);
     return d;
   }
@@ -970,7 +974,7 @@
       return;
     }
     // ネコは物音だけでは発見しない。まず音の方を見て、目で確認してから発見する
-    var heard = selectedBoss.id === 'cat' && p.moving && p.jumpT < 0 && d < 8.5 && !p.stealth;
+    var heard = selectedBoss.id === 'cat' && p.moving && p.jumpT < 0 && d < 13 && !p.stealth;
     if (heard && b.state !== 'discovered' && S.time - (b.lastHeardAt || -9) > 1.2) {
       b.lastHeardAt = S.time;
       alertBoss(angleTo(b.pos, p.pos));
@@ -1024,8 +1028,8 @@
       b.facing += dt * selectedBoss.turn;
       if (b.attackCd <= 0 && !b.attack) {
         var a = Math.random() * Math.PI * 2;
-        var target = b.pos.clone().add(new THREE.Vector3(Math.sin(a) * 3, 0, Math.cos(a) * 3));
-        startBossAttack('confused', .45, selectedBoss.id === 'cat' ? 24 : selectedBoss.id === 'snake' ? 18 : 13, 1.7, target, '');
+        var target = b.pos.clone().add(new THREE.Vector3(Math.sin(a) * 5.5, 0, Math.cos(a) * 5.5));
+        startBossAttack('confused', .45, selectedBoss.id === 'cat' ? 24 : selectedBoss.id === 'snake' ? 18 : 13, 3.4, target, '');
         b.attackCd = 1.15;
       }
       return;
@@ -1095,14 +1099,14 @@
   function updateCrow(dt, d) {
     var p = S.player, b = S.boss;
     var enraged = b.hp <= b.maxHp / 2;
-    if (enraged && b.flyPhase === 'ground' && d > 3.2) {
+    if (enraged && b.flyPhase === 'ground' && d > 6) {
       b.flyPhase = 'fly'; b.flyT = 0;
       showMsg('カラスが飛び立った！', 1.3);
       beep(1600, .35, 'sawtooth', .07, 700);
       return;
     }
     if (b.flyPhase === 'fly') { updateCrowFlight(dt); return; }
-    if (d > 2.6) {
+    if (d > 5.2) {
       moveBossToward(p.pos, 3.1, dt);
     } else if (Math.random() < .42) {
       // 羽をバタバタさせて少し浮き上がり、足で3連撃
@@ -1110,8 +1114,9 @@
       b.attackCd = 2.1;
       beep(1500, .3, 'sawtooth', .05, 900);
     } else {
-      startBossAttack('peck', .48, 14, 1.55, p.pos, '');
-      b.attackCd = 1.25;
+      // 大きく頭を動かして4回突っつく
+      startSeq('peck4');
+      b.attackCd = 2.6;
     }
   }
   function updateCrowFlight(dt) {
@@ -1119,11 +1124,11 @@
     b.flyT += dt * BOSS_SPEED;
     var center = p.pos;
     var a = S.time * 1.15 * BOSS_SPEED + b.animSeed;
-    var target = new THREE.Vector3(center.x + Math.cos(a) * 6.5, 0, center.z + Math.sin(a) * 6.5);
+    var target = new THREE.Vector3(center.x + Math.cos(a) * 10, 0, center.z + Math.sin(a) * 10);
     moveBossToward(target, 5.2, dt);
     b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * 1.2);
     if (b.flyT > 2.4 && !b.attack && Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing)) < .8) {
-      startBossAttack('dive', .72, 22, 1.9, p.pos, '');
+      startBossAttack('dive', .72, 22, 3.8, p.pos, '');
       b.attackCd = 2.6;
       b.flyPhase = 'ground';
       b.flyT = 0;
@@ -1131,28 +1136,28 @@
   }
   function updateSnake(dt, d) {
     var p = S.player, b = S.boss;
-    if (d > 5.4) {
+    if (d > 10) {
       moveBossToward(p.pos, 2.65, dt);
-    } else if (d > 3.4) {
+    } else if (d > 6) {
       // 大きく体を引いて飛びかかる噛みつき。決まれば巻き付き拘束へ
-      startBossAttack('lunge', .85, 20, 2.0, p.pos, '');
+      startBossAttack('lunge', .85, 20, 3.8, p.pos, '');
       b.attackCd = 2.4;
     } else {
-      startBossAttack('bite', .58, 20, 1.8, p.pos, '');
+      startBossAttack('bite', .58, 20, 3.4, p.pos, '');
       b.attackCd = 1.7;
     }
   }
   function updateCat(dt, d) {
     var p = S.player, b = S.boss;
-    if (d <= 3.1 && Math.random() < .42) {
+    if (d <= 6.2 && Math.random() < .42) {
       // 体を引いて両手を上げ、3連撃
       startSeq('catCombo');
       b.attackCd = 2.1;
-    } else if (d <= 2.9) {
-      startBossAttack('swipe', .42, 24, 1.9, p.pos, '');
+    } else if (d <= 5.8) {
+      startBossAttack('swipe', .42, 24, 3.8, p.pos, '');
       b.attackCd = 1.35;
-    } else if (d >= 4.2 && d <= 9.5) {
-      startBossAttack('pounce', .68, 34, 2.15, p.pos, '');
+    } else if (d >= 8 && d <= 16) {
+      startBossAttack('pounce', .68, 34, 4.2, p.pos, '');
       b.attackCd = 2.2;
     } else {
       moveBossToward(p.pos, 4.35, dt);
@@ -1166,7 +1171,7 @@
     if (b.flyPhase !== 'fly' && b.flyPhase !== 'landing') return;
     if (b.windCd > 0 || p.jumpT >= 0) return;
     var d = dist2D(p.pos, b.pos);
-    if (d > 3.9) return;
+    if (d > 7.5) return;
     // 飛んでいるカラスの周囲の風圧。少し離され、一定時間硬直する
     var away = new THREE.Vector3().subVectors(p.pos, b.pos); away.y = 0;
     if (away.lengthSq() < .01) away.set(Math.sin(b.facing), 0, Math.cos(b.facing));
@@ -1337,13 +1342,13 @@
     // ボス
     var bossY = 0;
     if (selectedBoss.id === 'crow' && b.seq && b.seq.kind === 'talon') {
-      bossY = .9 * Math.sin(clamp(b.seq.t / 1.62, 0, 1) * Math.PI);
+      bossY = 1.8 * Math.sin(clamp(b.seq.t / 1.62, 0, 1) * Math.PI);
     }
-    if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') bossY = 3.4 + Math.sin(t * 3) * .25;
-    if (selectedBoss.id === 'crow' && b.flyPhase === 'landing') bossY = 3.4 * Math.max(0, 1 - (b.landT || 0));
+    if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') bossY = 6.5 + Math.sin(t * 3) * .4;
+    if (selectedBoss.id === 'crow' && b.flyPhase === 'landing') bossY = 6.5 * Math.max(0, 1 - (b.landT || 0));
     if (b.attack && b.attack.type === 'dive') {
       var dp = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
-      bossY = 3.4 * (1 - dp);
+      bossY = 6.5 * (1 - dp);
       bossMesh.position.lerpVectors(b.attack.from, b.attack.target, dp);
       bossMesh.position.y = bossY;
     } else if (b.attack && b.attack.type === 'lunge') {
@@ -1351,7 +1356,7 @@
       if (lp2 > .72) {
         var sp = (lp2 - .72) / .28;
         bossMesh.position.lerpVectors(b.attack.from, b.attack.target, sp);
-        bossMesh.position.y = Math.sin(sp * Math.PI) * .35;
+        bossMesh.position.y = Math.sin(sp * Math.PI) * .6;
       } else {
         // 大きく体を引く溜め
         bossMesh.position.set(b.pos.x, 0, b.pos.z);
@@ -1361,7 +1366,7 @@
       if (pp > .45) {
         var lp = (pp - .45) / .55;
         bossMesh.position.lerpVectors(b.attack.from, b.attack.target, lp);
-        bossMesh.position.y = Math.sin(lp * Math.PI) * 1.5;
+        bossMesh.position.y = Math.sin(lp * Math.PI) * 2.6;
         if (lp >= 1) b.pos.copy(b.attack.target);
       } else {
         bossMesh.position.set(b.pos.x, -.18 * pp, b.pos.z);
@@ -1406,7 +1411,7 @@
     windRing.visible = windVisible;
     if (windVisible) {
       windRing.position.set(b.pos.x, .16, b.pos.z);
-      var pulse = 1 + Math.sin(t * 7) * .035;
+      var pulse = 1.9 * (1 + Math.sin(t * 7) * .035);
       windRing.scale.set(pulse, pulse, 1);
       windRing.material.opacity = .24 + Math.abs(Math.sin(t * 7)) * .18;
     }
@@ -1414,16 +1419,16 @@
 
     // カメラ：常にボス側を向く。操作なし
     var toward = towardBoss();
-    var desired = p.pos.clone().addScaledVector(toward, -7.6);
-    desired.y = 5.4;
+    var desired = p.pos.clone().addScaledVector(toward, -11.5);
+    desired.y = 7.6;
     camera.position.lerp(desired, 1 - Math.pow(.001, dt));
-    var look = b.pos.clone(); look.y = selectedBoss.id === 'cat' ? 1.35 : 1.0;
+    var look = b.pos.clone(); look.y = (selectedBoss.id === 'cat' ? 1.5 : 1.15) * selectedBoss.scale;
     look.lerp(p.pos, .22);
     camera.lookAt(look);
 
     // 認識マークを敵の頭の上に置く
     if (b.markT > 0) {
-      var headY = selectedBoss.id === 'cat' ? 2.75 : selectedBoss.id === 'crow' ? 2.45 : 1.9;
+      var headY = (selectedBoss.id === 'cat' ? 2.75 : selectedBoss.id === 'crow' ? 2.45 : 1.9) * selectedBoss.scale;
       var proj = new THREE.Vector3(bossMesh.position.x, bossMesh.position.y + headY, bossMesh.position.z).project(camera);
       var mark = el('ah-mark');
       mark.style.left = ((proj.x * .5 + .5) * window.innerWidth) + 'px';
@@ -1454,7 +1459,23 @@
           : hopping ? 1.62 + Math.sin(t * 15) * .07 : 1.62;
         u.head.position.z = .9;
         u.head.rotation.x = 0;
-        // つつく前は少し頭を引いて溜め、最後に一気に突き出す
+        // 4回突っつき：大きく頭を引いて持ち上げ、地面へ叩きつけるように突く
+        var peckSeq = !preview && S.boss.seq && S.boss.seq.kind === 'peck4' ? S.boss.seq : null;
+        if (peckSeq) {
+          var cycle = ((peckSeq.t - .08) % .42) / .42;
+          if (peckSeq.t < .08) cycle = peckSeq.t / .42;
+          if (cycle < .55) {
+            var pullP = Math.sin(cycle / .55 * Math.PI * .5);
+            u.head.position.z = .9 - pullP * .55;
+            u.head.position.y = 1.62 + pullP * .5;
+            u.head.rotation.x = -.55 * pullP;
+          } else {
+            var slamP = (cycle - .55) / .45;
+            u.head.position.z = .35 + slamP * slamP * 1.25;
+            u.head.position.y = 2.12 - slamP * slamP * 1.35;
+            u.head.rotation.x = -.55 + slamP * 1.45;
+          }
+        }
         var peckAtk = !preview && S.boss.attack && S.boss.attack.type === 'peck' ? S.boss.attack : null;
         if (peckAtk) {
           var pp2 = clamp((S.time - peckAtk.startAt) / (peckAtk.hitAt - peckAtk.startAt), 0, 1);
