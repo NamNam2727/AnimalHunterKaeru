@@ -554,13 +554,13 @@
         var dot = ellipsoid(.014, darkFur, 1, 1, .5, side * (.14 + (w % 3) * .07), -.16 - Math.floor(w / 3) * .07, .68);
         head.add(dot);
         var whisker = mesh(new THREE.CylinderGeometry(.005, .002, 1.05, 5), mat(0xf0e9da, { roughness: .45 }), side * .66, -.1 + (w - 2.5) * .045, .6);
-        whisker.rotation.z = side * (Math.PI / 2.3 - (w - 2.5) * .07);
+        whisker.rotation.z = -side * (Math.PI / 2.3 - (w - 2.5) * .07);
         whisker.rotation.y = side * -.32;
         head.add(whisker);
       }
       // 眉ひげ
       var browWhisker = mesh(new THREE.CylinderGeometry(.004, .002, .6, 5), mat(0xf0e9da, { roughness: .45 }), side * .42, .42, .5);
-      browWhisker.rotation.z = side * 1.05; browWhisker.rotation.y = side * -.4;
+      browWhisker.rotation.z = -side * 1.05; browWhisker.rotation.y = side * -.4;
       head.add(browWhisker);
     });
     g.add(head);
