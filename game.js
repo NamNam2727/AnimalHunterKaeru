@@ -87,7 +87,7 @@
   ].join('\n');
 
   var scene, camera, renderer, clock;
-  var env = null, playerMesh = null, bossMesh = null;
+  var env = null, playerMesh = null, bossMesh = null, windRing = null;
   var selectedFrog = FROGS[0], selectedBoss = BOSSES[0];
   var S = null;
   var audioCtx = null;
@@ -282,14 +282,14 @@
         pos: new THREE.Vector3(0, 0, 8.5), hp: selectedFrog.hp, maxHp: selectedFrog.hp,
         vel: new THREE.Vector3(), jumpT: -1, jumpDur: .55, jumpFrom: new THREE.Vector3(), jumpTo: new THREE.Vector3(),
         iframe: 0, attackCd: 0, tongueT: 0, tongueLen: 0, biteT: 0, stealth: false, stillT: 0,
-        muddy: 0, slow: 0, parryUntil: -1, parryT: 0, croakT: 0, knock: new THREE.Vector3(), moving: false
+        muddy: 0, slow: 0, stun: 0, parryUntil: -1, parryT: 0, croakT: 0, knock: new THREE.Vector3(), moving: false
       },
       boss: {
         pos: new THREE.Vector3(0, 0, -2), hp: selectedBoss.hp, maxHp: selectedBoss.hp,
         facing: bossFacing, state: 'unaware', stateT: 0, alertT: 0, confusedT: 0,
         critChain: 0, critWindow: 0, attack: null, attackCd: 1.2, flash: 0,
         lastKnown: new THREE.Vector3(0, 0, 8.5), vibration: null, vibrationT: 0,
-        flyPhase: 'ground', flyT: 0, stuckT: 0, animSeed: Math.random() * 10
+        flyPhase: 'ground', flyT: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10
       },
       input: { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0, startT: 0, maxDist: 0, croaked: false, vec: { x: 0, y: 0 } },
       vibrationEmitT: 0, damageDealt: 0, crits: 0, parries: 0
@@ -378,7 +378,7 @@
   }
   function playerJump(screenX, screenY) {
     var p = S.player;
-    if (p.jumpT >= 0 || S.mode !== 'hunt') return;
+    if (p.jumpT >= 0 || p.stun > 0 || S.mode !== 'hunt') return;
     var toward = towardBoss();
     var right = new THREE.Vector3(-toward.z, 0, toward.x);
     var dir = new THREE.Vector3()
@@ -456,7 +456,7 @@
 
   function playerAttack() {
     var p = S.player, b = S.boss;
-    if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0) return;
+    if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0 || p.stun > 0) return;
 
     // ヒキガエルの毒パリィ：接触の瞬間にタップ
     if (selectedFrog.id === 'hiki' && b.attack && !b.attack.done) {
@@ -499,7 +499,7 @@
   function damageBoss(base, label) {
     var p = S.player, b = S.boss;
     // 飛行中のカラスには攻撃が届かない
-    if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') {
+    if (selectedBoss.id === 'crow' && (b.flyPhase === 'fly' || b.flyPhase === 'landing')) {
       popText('届かない', false);
       showMsg('飛んでいて攻撃が届かない', .9);
       return;
@@ -719,7 +719,13 @@
       b.alertT -= dt;
       if (b.alertT <= 0) {
         b.state = 'unaware'; b.stateT = 0;
-        showMsg(selectedBoss.name + 'は落ち着いた', 1);
+        if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') {
+          // 見失ったまま空中に残ると攻撃が永久に届かなくなるので、降りてくる
+          b.flyPhase = 'landing'; b.landT = 0;
+          showMsg('カラスは降りてきた', 1.1);
+        } else {
+          showMsg(selectedBoss.name + 'は落ち着いた', 1);
+        }
       }
     }
   }
@@ -728,6 +734,7 @@
     var p = S.player, b = S.boss;
     b.stateT += dt;
     b.attackCd -= dt;
+    if (b.state !== 'discovered' && b.stuckT > 0) b.stuckT = Math.max(0, b.stuckT - dt);
     if (b.flash > 0) b.flash -= dt;
     if (b.attack && S.time >= b.attack.hitAt) resolveBossAttack();
     if (S.mode !== 'hunt') return;
@@ -747,7 +754,10 @@
     }
 
     if (b.state === 'unaware') {
-      if (selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0) {
+      if (selectedBoss.id === 'crow' && b.flyPhase === 'landing') {
+        b.landT = (b.landT || 0) + dt;
+        if (b.landT >= 1) { b.flyPhase = 'ground'; b.flyT = 0; }
+      } else if (selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0) {
         b.facing = turnToward(b.facing, angleTo(b.pos, b.vibration), dt * selectedBoss.turn);
         moveBossToward(b.vibration, 1.55, dt);
       } else if (selectedBoss.id === 'crow') {
@@ -857,6 +867,27 @@
     }
   }
 
+  function updateCrowWind(dt) {
+    var p = S.player, b = S.boss;
+    if (b.windCd > 0) b.windCd -= dt;
+    if (selectedBoss.id !== 'crow') return;
+    if (b.flyPhase !== 'fly' && b.flyPhase !== 'landing') return;
+    if (b.windCd > 0 || p.jumpT >= 0) return;
+    var d = dist2D(p.pos, b.pos);
+    if (d > 3.9) return;
+    // 飛んでいるカラスの周囲の風圧。少し離され、一定時間硬直する
+    var away = new THREE.Vector3().subVectors(p.pos, b.pos); away.y = 0;
+    if (away.lengthSq() < .01) away.set(Math.sin(b.facing), 0, Math.cos(b.facing));
+    away.normalize();
+    p.knock.copy(away).multiplyScalar(6.2);
+    p.stun = .9;
+    p.stealth = false; p.stillT = 0;
+    b.windCd = 2.6;
+    popText('風圧！', false);
+    showMsg('風圧で吹き飛ばされ、硬直した', 1.2);
+    beep(240, .35, 'sawtooth', .06, 90);
+  }
+
   function updatePlayer(dt) {
     var p = S.player, inp = S.input;
     p.attackCd -= dt;
@@ -867,9 +898,14 @@
     if (p.croakT > 0) p.croakT -= dt;
     if (p.muddy > 0) p.muddy -= dt;
     if (p.slow > 0) p.slow -= dt;
+    if (p.stun > 0) {
+      p.stun -= dt;
+      // 硬直中はステルスが解除される
+      p.stealth = false; p.stillT = 0;
+    }
 
     // 長押しで鳴き声
-    if (inp.down && !inp.croaked && inp.maxDist < 20 && performance.now() - inp.startT > 560) {
+    if (p.stun <= 0 && inp.down && !inp.croaked && inp.maxDist < 20 && performance.now() - inp.startT > 560) {
       inp.croaked = true;
       croak();
     }
@@ -885,7 +921,7 @@
         emitVibration(p.pos, 2);
         beep(150, .1, 'sine', .05, 80);
       }
-    } else if (inputMag > .12) {
+    } else if (inputMag > .12 && p.stun <= 0) {
       var toward = towardBoss();
       var right = new THREE.Vector3(-toward.z, 0, toward.x);
       var move = new THREE.Vector3()
@@ -902,7 +938,7 @@
         emitVibration(p.pos, 1);
         S.vibrationEmitT = .45;
       }
-    } else {
+    } else if (p.stun <= 0) {
       p.stillT += dt;
       if (selectedFrog.id === 'ama' && p.stillT > .35) p.stealth = true;
     }
@@ -955,7 +991,7 @@
       jumpH = Math.sin(jt * Math.PI) * (selectedFrog.id === 'tono' ? 1.7 : 1.05);
     }
     var bob = p.moving ? Math.abs(Math.sin(t * 11)) * .12 : Math.sin(t * 2.4) * .035;
-    playerMesh.position.set(p.pos.x, jumpH + bob, p.pos.z);
+    playerMesh.position.set(p.pos.x + (p.stun > 0 ? Math.sin(t * 55) * .045 : 0), jumpH + bob, p.pos.z);
     playerMesh.rotation.y = angleTo(p.pos, b.pos);
     var squash = p.parryT > 0 ? 1.38 : p.biteT > 0 ? 1.12 : 1;
     var baseScale = selectedFrog.id === 'ama' ? .72 : selectedFrog.id === 'tono' ? .92 : selectedFrog.id === 'hiki' ? 1.08 : 1.34;
@@ -991,6 +1027,7 @@
     // ボス
     var bossY = 0;
     if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') bossY = 3.4 + Math.sin(t * 3) * .25;
+    if (selectedBoss.id === 'crow' && b.flyPhase === 'landing') bossY = 3.4 * Math.max(0, 1 - (b.landT || 0));
     if (b.attack && b.attack.type === 'dive') {
       var dp = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
       bossY = 3.4 * (1 - dp);
@@ -1029,6 +1066,22 @@
       bossMesh.rotation.x = -.05;
     }
     if (b.flash > 0) bossMesh.position.y += Math.sin(t * 70) * .035;
+    // 飛行中カラスの風圧範囲を、地面の輪でうっすら見せる
+    if (!windRing) {
+      windRing = new THREE.Mesh(
+        new THREE.TorusGeometry(3.9, .045, 8, 48),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: .35 }));
+      windRing.rotation.x = Math.PI / 2;
+      scene.add(windRing);
+    }
+    var windVisible = selectedBoss.id === 'crow' && (b.flyPhase === 'fly' || b.flyPhase === 'landing');
+    windRing.visible = windVisible;
+    if (windVisible) {
+      windRing.position.set(b.pos.x, .16, b.pos.z);
+      var pulse = 1 + Math.sin(t * 7) * .035;
+      windRing.scale.set(pulse, pulse, 1);
+      windRing.material.opacity = .24 + Math.abs(Math.sin(t * 7)) * .18;
+    }
     animateBossModel(t, dt, false);
 
     // カメラ：常にボス側を向く。操作なし
@@ -1046,7 +1099,7 @@
     var u = bossMesh.userData;
     var state = preview ? 'unaware' : S.boss.state;
     if (selectedBoss.id === 'crow' && u.wingL) {
-      var flying = !preview && S.boss.flyPhase === 'fly';
+      var flying = !preview && (S.boss.flyPhase === 'fly' || S.boss.flyPhase === 'landing');
       var anting = state === 'unaware';
       var turnVel = preview ? 0 : (S.boss.turnVel || 0);
       var hopping = !flying && Math.abs(turnVel) > .35;
@@ -1111,7 +1164,7 @@
     el('ah-playerfill').style.width = (S.player.hp / S.player.maxHp * 100) + '%';
     el('ah-timer').textContent = fmtTime(S.time);
     var stateText = { unaware: '未発見', alert: '警戒', discovered: '発見', confused: '混乱' }[S.boss.state];
-    el('ah-state').textContent = stateText + (S.player.stealth ? ' ／ ステルス' : '') + (S.player.muddy > 0 ? ' ／ 泥まみれ' : '');
+    el('ah-state').textContent = stateText + (S.player.stun > 0 ? ' ／ 硬直' : '') + (S.player.stealth ? ' ／ ステルス' : '') + (S.player.muddy > 0 ? ' ／ 泥まみれ' : '');
     var prompt = '';
     if (S.boss.state === 'unaware') prompt = '気付かれていない。今の攻撃はクリティカル';
     else if (S.boss.state === 'alert') prompt = '警戒中。視界の外から狙え';
@@ -1157,6 +1210,7 @@
       updatePlayer(dt);
       updateDetection(dt);
       updateBoss(dt);
+      updateCrowWind(dt);
       updateHUD();
     }
     animateEntities(dt);
