@@ -282,7 +282,7 @@
         pos: new THREE.Vector3(0, 0, 8.5), hp: selectedFrog.hp, maxHp: selectedFrog.hp,
         vel: new THREE.Vector3(), jumpT: -1, jumpDur: .55, jumpFrom: new THREE.Vector3(), jumpTo: new THREE.Vector3(),
         iframe: 0, attackCd: 0, tongueT: 0, tongueLen: 0, biteT: 0, stealth: false, stillT: 0,
-        muddy: 0, slow: 0, stun: 0, parryUntil: -1, parryT: 0, croakT: 0, knock: new THREE.Vector3(), moving: false
+        muddy: 0, slow: 0, stun: 0, flinch: 0, parryUntil: -1, parryT: 0, croakT: 0, knock: new THREE.Vector3(), moving: false
       },
       boss: {
         pos: new THREE.Vector3(0, 0, -2), hp: selectedBoss.hp, maxHp: selectedBoss.hp,
@@ -570,6 +570,10 @@
       if (dir.lengthSq() < .01) dir.set(0, 0, 1);
       dir.normalize();
       p.knock.copy(dir).multiplyScalar(5.2);
+      // ウシガエル以外は、攻撃を受けると仰け反って硬直する
+      p.flinch = .55;
+      p.stun = Math.max(p.stun, .55);
+      p.stealth = false; p.stillT = 0;
     } else {
       showMsg('スーパーアーマーで耐えた！', 1);
     }
@@ -902,6 +906,7 @@
     if (p.croakT > 0) p.croakT -= dt;
     if (p.muddy > 0) p.muddy -= dt;
     if (p.slow > 0) p.slow -= dt;
+    if (p.flinch > 0) p.flinch -= dt;
     if (p.stun > 0) {
       p.stun -= dt;
       // 硬直中はステルスが解除される
@@ -997,6 +1002,8 @@
     var bob = p.moving ? Math.abs(Math.sin(t * 11)) * .12 : Math.sin(t * 2.4) * .035;
     playerMesh.position.set(p.pos.x + (p.stun > 0 ? Math.sin(t * 55) * .045 : 0), jumpH + bob, p.pos.z);
     playerMesh.rotation.y = angleTo(p.pos, b.pos);
+    // 仰け反り。受けた直後に大きく反って、硬直が解ける頃に戻る
+    playerMesh.rotation.x = p.flinch > 0 ? -Math.sin(clamp(p.flinch / .55, 0, 1) * Math.PI) * .6 : 0;
     var squash = p.parryT > 0 ? 1.38 : p.biteT > 0 ? 1.12 : 1;
     var baseScale = selectedFrog.id === 'ama' ? .72 : selectedFrog.id === 'tono' ? .92 : selectedFrog.id === 'hiki' ? 1.08 : 1.34;
     playerMesh.scale.set(baseScale * squash, baseScale / Math.sqrt(squash), baseScale * squash);
