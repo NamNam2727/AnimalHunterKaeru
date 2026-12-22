@@ -1090,7 +1090,7 @@
     b.attackCd -= dt * BOSS_SPEED;
     if (b.state !== 'discovered' && b.stuckT > 0) b.stuckT = Math.max(0, b.stuckT - dt * BOSS_SPEED);
     if (b.flash > 0) b.flash -= dt;
-    if (b.markT > 0) { b.markT -= dt; if (b.markT <= 0) el('ah-mark').style.display = 'none'; }
+    if (b.markT > 0) b.markT -= dt;
     if (b.attack && S.time >= b.attack.hitAt) resolveBossAttack();
     if (b.seq) { updateSeq(dt); return; }
     if (S.mode !== 'hunt') return;
@@ -1534,16 +1534,32 @@
     look.lerp(p.pos, .22);
     camera.lookAt(look);
 
-    // 認識マークを敵の頭の上に置く
-    if (b.markT > 0) {
+    // 認識マークを敵の頭の上に置く。混乱中は💫が頭の上を回り続ける
+    var confused = b.state === 'confused';
+    if (confused || b.markT > 0) {
       var headY = (selectedBoss.id === 'cat' ? 2.75 : selectedBoss.id === 'crow' ? 2.45 : 1.9) * selectedBoss.scale;
       var proj = new THREE.Vector3(bossMesh.position.x, bossMesh.position.y + headY, bossMesh.position.z).project(camera);
       var mark = el('ah-mark');
-      mark.style.left = ((proj.x * .5 + .5) * window.innerWidth) + 'px';
-      mark.style.top = ((-proj.y * .5 + .5) * window.innerHeight) + 'px';
-      mark.style.opacity = clamp(b.markT / .35, 0, 1);
-      var pop = 1 + Math.max(0, b.markT - .8) * 2.2;
-      mark.style.fontSize = Math.round(44 * pop) + 'px';
+      mark.style.display = 'block';
+      if (confused) {
+        if (mark.textContent !== '💫') mark.textContent = '💫';
+        mark.style.left = ((proj.x * .5 + .5) * window.innerWidth + Math.sin(S.time * 5.2) * 16) + 'px';
+        mark.style.top = ((-proj.y * .5 + .5) * window.innerHeight + Math.cos(S.time * 5.2) * 6) + 'px';
+        mark.style.opacity = 1;
+        mark.style.fontSize = '40px';
+      } else {
+        if (mark.textContent !== b.markKind) {
+          mark.textContent = b.markKind;
+          mark.style.color = b.markKind === '!' ? '#ff3b30' : '#ffd60a';
+        }
+        mark.style.left = ((proj.x * .5 + .5) * window.innerWidth) + 'px';
+        mark.style.top = ((-proj.y * .5 + .5) * window.innerHeight) + 'px';
+        mark.style.opacity = clamp(b.markT / .35, 0, 1);
+        var pop = 1 + Math.max(0, b.markT - .8) * 2.2;
+        mark.style.fontSize = Math.round(44 * pop) + 'px';
+      }
+    } else {
+      el('ah-mark').style.display = 'none';
     }
   }
 
