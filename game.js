@@ -1333,7 +1333,7 @@
       b.leapPounce = false;
       startBossAttack('swipe', .42, 24, 4.4, p.pos, '');
       b.attackCd = 1.35;
-    } else if (d >= 8 && d <= 16 && Math.random() < .55) {
+    } else if (d >= 11 && d <= 16) {
       b.leapPounce = false;
       startBossAttack('pounce', .68, 34, 3.6, p.pos, '');
       b.attackCd = 2.2;
