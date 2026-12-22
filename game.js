@@ -30,9 +30,9 @@
     { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', desc: '吹き飛ばない。体力と噛みつきが最強', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
   ];
   var BOSSES = [
-    { id: 'crow', name: 'カラス', desc: '蟻浴中を狙え。半分削ると空から襲う', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000 },
-    { id: 'snake', name: 'ヘビ', desc: '熱と振動を感じる。泥水と囮が鍵', hp: 320, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000 },
-    { id: 'cat', name: 'ネコ', desc: '大きく速く強い。死角に入れ', hp: 520, radius: 1.35, vision: 13, fov: 1.25, base: 3000 }
+    { id: 'crow', name: 'カラス', desc: '蟻浴中を狙え。半分削ると空から襲う', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.0 },
+    { id: 'snake', name: 'ヘビ', desc: '熱と振動を感じる。泥水と囮が鍵', hp: 320, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 1.5 },
+    { id: 'cat', name: 'ネコ', desc: '大きく速く強い。死角に入れ', hp: 520, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 1.35 }
   ];
 
   var CSS = [
@@ -429,7 +429,8 @@
     var b = S.boss;
     if (b.state === 'discovered' || b.state === 'confused') return;
     b.state = 'alert'; b.stateT = 0; b.alertT = 6;
-    b.facing = directionAngle;
+    // 攻撃方向へは一瞬で振り向かず、生き物の速度で向き直る
+    b.lookAngle = directionAngle;
     b.lastKnown.copy(S.player.pos);
   }
 
@@ -680,7 +681,7 @@
     var toPlayer = angleTo(b.pos, p.pos);
 
     if (b.state === 'confused') {
-      b.facing += dt * 2.4;
+      b.facing += dt * selectedBoss.turn;
       if (b.attackCd <= 0 && !b.attack) {
         var a = Math.random() * Math.PI * 2;
         var target = b.pos.clone().add(new THREE.Vector3(Math.sin(a) * 3, 0, Math.cos(a) * 3));
@@ -692,7 +693,7 @@
 
     if (b.state === 'unaware') {
       if (selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0) {
-        b.facing = turnToward(b.facing, angleTo(b.pos, b.vibration), dt * 2.2);
+        b.facing = turnToward(b.facing, angleTo(b.pos, b.vibration), dt * selectedBoss.turn);
         moveBossToward(b.vibration, 1.55, dt);
       } else if (selectedBoss.id === 'crow') {
         b.facing += Math.sin(S.time * .7 + b.animSeed) * dt * .35;
@@ -704,7 +705,9 @@
 
     if (b.state === 'alert') {
       var searchTarget = selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0 ? b.vibration : b.lastKnown;
-      b.facing = turnToward(b.facing, angleTo(b.pos, searchTarget), dt * (selectedBoss.id === 'cat' ? 1.7 : 2.4));
+      var searchAngle = b.lookAngle !== undefined ? b.lookAngle : angleTo(b.pos, searchTarget);
+      b.facing = turnToward(b.facing, searchAngle, dt * selectedBoss.turn);
+      if (Math.abs(angleDiff(searchAngle, b.facing)) < .08) b.lookAngle = undefined;
       if (selectedBoss.id === 'snake') moveBossToward(searchTarget, 1.8, dt);
       else if (dist2D(b.pos, searchTarget) > 2.2) moveBossToward(searchTarget, selectedBoss.id === 'cat' ? 1.5 : 1.1, dt);
       return;
@@ -712,7 +715,7 @@
 
     // 発見状態
     b.lastKnown.copy(p.pos);
-    var turnSpeed = selectedBoss.id === 'cat' ? 2.0 : selectedBoss.id === 'snake' ? 2.7 : 3.2;
+    var turnSpeed = selectedBoss.turn;
     if (!b.attack || b.attack.type === 'peck' || b.attack.type === 'swipe') {
       b.facing = turnToward(b.facing, toPlayer, dt * turnSpeed);
     }
@@ -751,7 +754,7 @@
     var a = S.time * 1.15 + b.animSeed;
     var target = new THREE.Vector3(center.x + Math.cos(a) * 6.5, 0, center.z + Math.sin(a) * 6.5);
     moveBossToward(target, 5.2, dt);
-    b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * 3.4);
+    b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * 1.2);
     if (b.flyT > 2.4 && !b.attack) {
       startBossAttack('dive', .72, 22, 1.9, p.pos, '急降下！横へ跳べ');
       b.attackCd = 2.6;
