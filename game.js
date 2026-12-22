@@ -23,7 +23,8 @@
   }, { passive: false });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  var BOSS_SPEED = 2; // 敵の全行動速度の倍率
+  var BOSS_SPEED = 1; // 敵の全行動速度の倍率
+  var BOSS_ATK = 2; // 敵の攻撃力の倍率
   var FROGS = [
     { id: 'ama', name: 'アマガエル', passive: 'ステルス', strength: 1, desc: '止まると姿が溶ける最小の狩人。体力も攻撃も最低だが、敵の背後からクリティカルを重ねれば天敵すら倒せる。上級者向け。', hp: 60, tongue: 4, bite: 7, speed: 3.3, jump: 3.4, air: .55, iframe: .2, pitch: 1400, mult: 2 },
     { id: 'tono', name: 'トノサマガエル', passive: 'ハイジャンプ', strength: 2, desc: '跳躍距離と無敵時間が2倍の俊足。大きな跳躍で敵の攻撃を躱し、死角へ回り込む立ち回りが得意。', hp: 85, tongue: 6, bite: 10, speed: 3.7, jump: 6.8, air: .8, iframe: .4, pitch: 700, mult: 1.5 },
@@ -31,9 +32,9 @@
     { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', strength: 4, desc: '北米原産の特定外来生物。最大級の体躯と顎を持ち、攻撃を受けても吹き飛ばず仰け反らない。体力と噛みつきは最強だが、真正面の殴り合いは危険。', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
   ];
   var BOSSES = [
-    { id: 'crow', name: 'カラス', stars: 1, atk: 22, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 360, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 5.2 },
-    { id: 'snake', name: 'ヘビ', stars: 2, atk: 20, spd: 2.65, desc: 'ピット器官で熱を、地面で振動を感じる。死角はなく、ステルスでも近ければ見つかる。移動や着地の振動で居場所が伝わるので、泥水で体温を誤魔化し、止まって振動を消す工夫が要る。', hp: 640, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 6.8 },
-    { id: 'cat', name: 'ネコ', stars: 3, atk: 34, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 1040, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 6.4 }
+    { id: 'crow', name: 'カラス', stars: 1, atk: 44, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 360, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.6 },
+    { id: 'snake', name: 'ヘビ', stars: 2, atk: 40, spd: 2.65, desc: 'ピット器官で熱を、地面で振動を感じる。死角はなく、ステルスでも近ければ見つかる。移動や着地の振動で居場所が伝わるので、泥水で体温を誤魔化し、止まって振動を消す工夫が要る。', hp: 640, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 3.4 },
+    { id: 'cat', name: 'ネコ', stars: 3, atk: 68, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 1040, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 3.2 }
   ];
 
   var CSS = [
@@ -195,7 +196,7 @@
     el('ah-boss-rank').innerHTML = '<span class="lbl">難易度</span>' + repeatMark('⭐️', b.stars);
     el('ah-boss-panel').innerHTML =
       gaugeRow('体力', b.hp / 1040, '') +
-      gaugeRow('攻撃力', b.atk / 34, 'atk') +
+      gaugeRow('攻撃力', b.atk / 68, 'atk') +
       gaugeRow('速さ', b.spd / 5.2, 'jump') +
       '<div class="ah-desc">' + b.desc + '</div>';
     el('ah-boss-dots').textContent = dotsHtml(BOSSES.length, idx);
@@ -717,6 +718,7 @@
   }
 
   function damagePlayer(dmg, fromPos, label) {
+    dmg = Math.round(dmg * BOSS_ATK);
     var p = S.player, b = S.boss;
     if (S.mode !== 'hunt') return false;
     if (p.iframe > 0) {
@@ -869,6 +871,7 @@
     }
   }
   function grappleDamage(dmg) {
+    dmg = Math.round(dmg * BOSS_ATK);
     var p = S.player;
     p.hp = Math.max(0, p.hp - dmg);
     popText('-' + dmg, false);
@@ -1439,7 +1442,7 @@
       var turnVel = preview ? 0 : (S.boss.turnVel || 0);
       var hopping = !flying && Math.abs(turnVel) > .35;
       var talonSeq = !preview && S.boss.seq && S.boss.seq.kind === 'talon' ? S.boss.seq : null;
-      var flap = flying ? Math.sin(t * 26) * .85 : talonSeq ? Math.sin(t * 40) * .95
+      var flap = flying ? Math.sin(t * 13) * .85 : talonSeq ? Math.sin(t * 26) * .95
         : anting ? .55 + Math.sin(t * 2.2) * .12
         : hopping ? .3 + Math.abs(Math.sin(t * 15)) * .35 : Math.sin(t * 3) * .08;
       u.wingL.rotation.z = .18 + flap + clamp(turnVel * .05, -.18, .18);
