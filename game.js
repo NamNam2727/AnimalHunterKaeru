@@ -151,9 +151,63 @@
       o.start(); o.stop(audioCtx.currentTime + dur);
     } catch (e) { /* 音が出なくてもゲームは続く */ }
   }
-  function croakSound(pitch) {
-    beep(pitch, .22, 'sawtooth', .08, pitch * .55);
-    setTimeout(function () { beep(pitch * .9, .26, 'sawtooth', .07, pitch * .5); }, 150);
+  // 種ごとの鳴き声を合成する（録音素材は使わない）
+  function voiceTone(o) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      var t0 = audioCtx.currentTime + (o.delay || 0);
+      var osc = audioCtx.createOscillator();
+      osc.type = o.type || 'sawtooth';
+      osc.frequency.setValueAtTime(o.f0, t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, o.f1 || o.f0), t0 + o.dur);
+      var gain = audioCtx.createGain();
+      var vol = o.vol || .12;
+      gain.gain.setValueAtTime(.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(.06, o.dur * .3));
+      gain.gain.setValueAtTime(vol, t0 + Math.max(.06, o.dur * .65));
+      gain.gain.exponentialRampToValueAtTime(.0001, t0 + o.dur);
+      var filter = audioCtx.createBiquadFilter();
+      filter.type = o.filterType || 'lowpass';
+      filter.frequency.value = o.filterFreq || 1200;
+      filter.Q.value = o.q || .8;
+      osc.connect(gain); gain.connect(filter); filter.connect(audioCtx.destination);
+      if (o.amRate) {
+        // 声帯の震え（パルス状の震え）を作る
+        var lfo = audioCtx.createOscillator(), lfoGain = audioCtx.createGain();
+        lfo.type = 'square'; lfo.frequency.value = o.amRate;
+        lfoGain.gain.value = vol * (o.amDepth || .6);
+        lfo.connect(lfoGain); lfoGain.connect(gain.gain);
+        lfo.start(t0); lfo.stop(t0 + o.dur);
+      }
+      osc.start(t0); osc.stop(t0 + o.dur + .02);
+    } catch (e) { /* 音が出なくてもゲームは続く */ }
+  }
+  function croakSound(kind) {
+    if (kind === 'ama') {
+      // アマガエル：高く短い「ケケケケッ」の連打
+      for (var i = 0; i < 5; i++) {
+        voiceTone({ f0: 2300 - i * 90, f1: 1500 - i * 60, dur: .075, delay: i * .115, type: 'triangle', vol: .16, filterFreq: 4200 });
+        voiceTone({ f0: 3400 - i * 120, f1: 2400, dur: .05, delay: i * .115, type: 'sine', vol: .05, filterFreq: 6000 });
+      }
+    } else if (kind === 'tono') {
+      // トノサマガエル：濁った「ゲコッ、ゲコッ」
+      for (var j = 0; j < 2; j++) {
+        voiceTone({ f0: 330, f1: 175, dur: .3, delay: j * .4, type: 'sawtooth', vol: .17, amRate: 46, amDepth: .75, filterType: 'bandpass', filterFreq: 750, q: 1.1 });
+        voiceTone({ f0: 165, f1: 95, dur: .3, delay: j * .4, type: 'sine', vol: .12, filterFreq: 500 });
+      }
+    } else if (kind === 'hiki') {
+      // ヒキガエル：低く震える「ググググ…」のトリル
+      voiceTone({ f0: 145, f1: 118, dur: 1.15, type: 'sawtooth', vol: .16, amRate: 23, amDepth: .85, filterFreq: 520 });
+      voiceTone({ f0: 290, f1: 236, dur: 1.15, type: 'triangle', vol: .07, amRate: 23, amDepth: .7, filterFreq: 900 });
+    } else {
+      // ウシガエル：牛のような深い「ウオー、ウオー」
+      for (var k = 0; k < 2; k++) {
+        voiceTone({ f0: 98, f1: 68, dur: .85, delay: k * .95, type: 'sawtooth', vol: .2, amRate: 11, amDepth: .35, filterFreq: 420 });
+        voiceTone({ f0: 196, f1: 140, dur: .85, delay: k * .95, type: 'triangle', vol: .09, amRate: 11, amDepth: .3, filterFreq: 700 });
+        voiceTone({ f0: 49, f1: 38, dur: .85, delay: k * .95, type: 'sine', vol: .14, filterFreq: 220 });
+      }
+    }
   }
 
   // 最後に選んだカエル・対象を覚えておく
@@ -798,9 +852,9 @@
 
   function croak() {
     var p = S.player, b = S.boss;
-    p.croakT = .7;
+    p.croakT = selectedFrog.id === 'ushi' ? 1.8 : selectedFrog.id === 'hiki' ? 1.15 : .75;
     p.stealth = false; p.stillT = 0;
-    croakSound(selectedFrog.pitch);
+    croakSound(selectedFrog.id);
     showMsg(selectedFrog.name + '「' + (selectedFrog.id === 'ushi' ? 'ウオー、ウオー' : selectedFrog.id === 'ama' ? 'ケケケッ' : 'ゲコッ') + '」', 1.3);
     if (selectedBoss.id === 'crow' || selectedBoss.id === 'cat') {
       discoverBoss('croak');
