@@ -822,8 +822,6 @@
       p.flinch = .55;
       p.stun = Math.max(p.stun, .55);
       p.stealth = false; p.stillT = 0;
-    } else {
-      showMsg('スーパーアーマーで耐えた！', 1);
     }
     p.stealth = false; p.stillT = 0;
     if (p.hp <= 0) finishHunt(false, false);
