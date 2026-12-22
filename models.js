@@ -343,8 +343,11 @@
     var muzzle = ellipsoid(.3, mat(0x9a8b7c, { roughness: .9 }), 1.05, .68, .85, 0, -.16, .42);
     var nose = ellipsoid(.09, mat(0x8e4a52, { roughness: .45 }), 1.25, .65, .55, 0, -.08, .72);
     head.add(skull, muzzle, nose);
+    var ears = [];
     [-1, 1].forEach(function (side) {
       var ear = mesh(new THREE.ConeGeometry(.24, .55, 4), furMat, side * .34, .52, -.02);
+      ear.userData.side = side;
+      ears.push(ear);
       ear.rotation.z = side * -.18; ear.rotation.y = Math.PI / 4; ear.scale.z = .48;
       var innerEar = mesh(new THREE.ConeGeometry(.13, .34, 4), mat(0xb77d7d, { roughness: .8 }), side * .34, .5, .08);
       innerEar.rotation.z = side * -.18; innerEar.rotation.y = Math.PI / 4; innerEar.scale.z = .3;
@@ -390,7 +393,7 @@
     }
     tail.position.set(0, 1.25, -1.55);
     g.add(tail);
-    g.userData = { head: head, legs: legs, tail: tail, tailSegs: tailSegs, body: body };
+    g.userData = { head: head, legs: legs, tail: tail, tailSegs: tailSegs, body: body, chest: chest, hips: hips, ears: ears };
     return g;
   }
 

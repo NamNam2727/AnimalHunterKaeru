@@ -1112,48 +1112,119 @@
       if (u.lowerBeak) u.lowerBeak.rotation.x = Math.PI / 2.05 + (state === 'discovered' ? Math.abs(Math.sin(t * 7)) * .22 : 0);
     }
     if (selectedBoss.id === 'snake' && u.segments) {
-      var speed = state === 'discovered' ? 7 : state === 'alert' ? 4.5 : 1.6;
       var snakeTurn = preview ? 0 : (S.boss.turnVel || 0);
+      var biteAtk = !preview && S.boss.attack && S.boss.attack.type === 'bite' ? S.boss.attack : null;
+      var biteP = biteAtk ? clamp((S.time - biteAtk.startAt) / (biteAtk.hitAt - biteAtk.startAt), 0, 1) : 0;
+      // 飛びかかる前はS字に上半身を持ち上げ、最後に一気に伸びる
+      var coil = biteAtk ? Math.sin(Math.min(biteP / .72, 1) * Math.PI * .5) : 0;
+      var strike = biteAtk && biteP > .72 ? (biteP - .72) / .28 : 0;
+      var waveSpeed = state === 'discovered' ? 8.5 : state === 'alert' ? 5.2 : 2.2;
+      var waveAmp = state === 'unaware' ? .34 : .46;
       u.segments.forEach(function (seg, i) {
-        var frac = i / u.segments.length;
-        // 急旋回では体が大きく曲がり、尾側が遅れてついてくる
-        seg.position.x = Math.sin(t * speed - i * .55) * .16 * frac
-          - clamp(snakeTurn, -3.4, 3.4) * .34 * frac * frac;
-        seg.position.y = Math.max(.12, .24 - i * .004) + Math.sin(t * speed - i * .55) * .025;
+        var frac = i / (u.segments.length - 1);
+        var phase = t * waveSpeed - i * .62;
+        // 頭から尾へ伝わる大きな蛇行。棒ではなく、体全体がクネクネする
+        var x = Math.sin(phase) * waveAmp * (.25 + frac * .95);
+        var z = -i * .27 + Math.cos(phase) * .05 * frac;
+        var y = Math.max(.11, .24 - i * .004);
+        // 急旋回では体が曲がり、尾側が遅れてついてくる
+        x -= clamp(snakeTurn, -3.4, 3.4) * .3 * frac * frac;
+        if (coil > 0 && i < 13) {
+          var front = 1 - i / 13;
+          // 前半身をS字に持ち上げる
+          x += Math.sin(i * .72) * .42 * coil * front;
+          y += Math.sin(front * Math.PI * .62) * 1.05 * coil * (1 - strike);
+          z += front * .55 * strike - front * .28 * coil * (1 - strike);
+        }
+        seg.position.set(x, y, z);
+        seg.rotation.y = Math.cos(phase) * .62 * (.3 + frac)
+          + (coil > 0 && i < 13 ? Math.cos(i * .72) * .45 * coil : 0)
+          - clamp(snakeTurn, -3.4, 3.4) * .12 * frac;
+        seg.rotation.z = Math.sin(phase) * .08;
       });
       if (u.head) {
-        var raise = !preview && S.boss.attack && S.boss.attack.type === 'bite' ? .55 : state === 'discovered' ? .28 : .08;
-        u.head.position.y = raise + Math.sin(t * 2.4) * .04;
-        u.head.rotation.x = -raise * .35;
-        u.head.rotation.y = clamp(snakeTurn * .16, -.5, .5);
+        var raise = state === 'discovered' ? .34 : state === 'alert' ? .22 : .1;
+        if (biteAtk) raise = .35 + coil * 1.15 * (1 - strike) + strike * .25;
+        u.head.position.set(
+          Math.sin(t * waveSpeed) * .14 + (biteAtk ? Math.sin(0) * .2 * coil : 0),
+          raise + Math.sin(t * 2.6) * .045,
+          .35 - coil * .38 * (1 - strike) + strike * 1.05);
+        u.head.rotation.x = biteAtk ? -.32 * coil * (1 - strike) + .28 * strike : -raise * .32;
+        u.head.rotation.y = Math.cos(t * waveSpeed) * .22 + clamp(snakeTurn * .16, -.5, .5);
+        u.head.rotation.z = Math.sin(t * waveSpeed) * .06;
       }
-      if (u.tongue) u.tongue.visible = Math.sin(t * 2.7) > .35;
-      if (u.jaw) u.jaw.position.y = state === 'discovered' ? .02 : .1;
+      if (u.tongue) u.tongue.visible = Math.sin(t * 3.1) > .25 && !biteAtk;
+      if (u.jaw) u.jaw.position.y = biteAtk ? .1 - strike * .22 : state === 'discovered' ? .02 : .1;
     }
     if (selectedBoss.id === 'cat' && u.legs) {
-      var moving = state === 'discovered' || state === 'alert';
       var catTurn = preview ? 0 : (S.boss.turnVel || 0);
       var pivoting = Math.abs(catTurn) > .35;
+      var pounceAtk = !preview && S.boss.attack && S.boss.attack.type === 'pounce' ? S.boss.attack : null;
+      var pounceP = pounceAtk ? clamp((S.time - pounceAtk.startAt) / (pounceAtk.hitAt - pounceAtk.startAt), 0, 1) : 0;
+      var crouching = pounceAtk && pounceP < .45;
+      var swipeAtk = !preview && S.boss.attack && S.boss.attack.type === 'swipe';
+      var gait = state === 'discovered' ? 10.5 : state === 'alert' ? 6.5 : 2.4;
+      var stride = state === 'discovered' ? .58 : state === 'alert' ? .42 : .12;
       u.legs.forEach(function (leg, i) {
         if (pivoting && i < 2) {
-          // 前足は地面についたまま軸になる
           leg.rotation.x = Math.sin(t * 11 + i * Math.PI) * .08;
         } else if (pivoting) {
-          // 後ろ足を蹴って反動で急旋回する
           leg.rotation.x = -.55 + Math.abs(Math.sin(t * 11 + i * Math.PI)) * .75;
+        } else if (crouching) {
+          // 飛びかかる前は低く構え、後ろ足で地面を掻く
+          leg.rotation.x = i < 2 ? .34 : -.5 + Math.sin(t * 16 + i * Math.PI) * .22;
+        } else if (swipeAtk && i === 1) {
+          leg.rotation.x = -1.15 + Math.sin(t * 18) * .35;
         } else {
-          leg.rotation.x = moving ? Math.sin(t * 9 + (i % 2) * Math.PI + Math.floor(i / 2) * .6) * .42 : 0;
+          // 対角の脚が一緒に動くネコの歩様
+          var phase = (i === 0 || i === 3) ? 0 : Math.PI;
+          leg.rotation.x = Math.sin(t * gait + phase) * stride;
         }
+        leg.rotation.z = pivoting ? clamp(catTurn * .04, -.14, .14) : 0;
       });
+      var bob = Math.abs(Math.sin(t * gait)) * (state === 'discovered' ? .09 : .04);
+      var crouchY = crouching ? -.34 : state === 'alert' ? -.13 : 0;
+      var breathe = Math.sin(t * 2.1) * .018;
+      if (u.body) {
+        u.body.position.set(Math.sin(t * gait) * .045, 1.05 + bob + crouchY, -.15);
+        u.body.rotation.z = Math.sin(t * gait) * .045;
+        u.body.rotation.x = crouching ? .12 : Math.sin(t * gait * .5) * .025;
+        u.body.scale.set(.92 + breathe, .82 + breathe, 1.65);
+      }
+      if (u.chest) {
+        u.chest.position.set(Math.sin(t * gait + .6) * .04, 1.08 + bob * .8 + crouchY * .75, .72);
+        u.chest.rotation.z = Math.sin(t * gait + .6) * .04;
+      }
+      if (u.hips) {
+        // 狙いを定める時のお尻フリフリ
+        var wiggle = crouching ? Math.sin(t * 17) * .14 : Math.sin(t * gait + Math.PI) * .055;
+        u.hips.position.set(wiggle, 1.08 + bob + crouchY, -.95);
+        u.hips.rotation.z = wiggle * .55;
+        u.hips.rotation.y = wiggle * .7;
+      }
       if (u.tailSegs) {
         u.tailSegs.forEach(function (seg, i) {
-          seg.position.x = Math.sin(t * (state === 'discovered' ? 5.2 : 2.2) - i * .55) * .09 * i
+          var frac = i / (u.tailSegs.length - 1);
+          seg.position.x = Math.sin(t * (state === 'discovered' ? 5.6 : 2.6) - i * .62) * .13 * i * frac
             - clamp(catTurn, -3.2, 3.2) * .05 * i;
+          seg.position.y = i * .14 + Math.sin(t * 3.4 - i * .5) * .045 * frac
+            + (crouching ? Math.abs(Math.sin(t * 17 - i * .4)) * .06 * frac : 0);
         });
       }
       if (u.head) {
+        u.head.position.set(0, 1.72 - bob * .45 + crouchY * .55, 1.28 + (crouching ? .08 : 0));
+        u.head.rotation.x = crouching ? .18 : Math.sin(t * gait) * .035;
         u.head.rotation.z = state === 'unaware' ? Math.sin(t * 1.8) * .12 : clamp(-catTurn * .05, -.18, .18);
-        u.head.rotation.y = clamp(catTurn * .1, -.35, .35);
+        u.head.rotation.y = clamp(catTurn * .1, -.35, .35)
+          + (state === 'alert' ? Math.sin(t * 1.9) * .16 : 0);
+      }
+      if (u.ears) {
+        u.ears.forEach(function (ear) {
+          var side = ear.userData.side || 1;
+          // 警戒・発見時は耳を立て、音の方向へ向ける
+          ear.rotation.z = side * (state === 'unaware' ? -.18 : -.05);
+          ear.rotation.x = state === 'discovered' ? -.22 : state === 'alert' ? -.1 + Math.sin(t * 2.3 + side) * .08 : 0;
+        });
       }
     }
   }
