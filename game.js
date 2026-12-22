@@ -45,7 +45,7 @@
   var BOSSES = [
     { id: 'crow', name: 'カラス', stars: 1, atk: 44, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 360, radius: 2.6, scale: 2.3, vision: 16, fov: 2.0, base: 1000, turn: 2.6 },
     { id: 'snake', name: 'ヘビ', stars: 2, atk: 40, spd: 2.65, desc: 'ピット器官で熱を、地面で振動を感じる。死角はなく、ステルスでも近ければ見つかる。移動や着地の振動で居場所が伝わるので、泥水で体温を誤魔化し、止まって振動を消す工夫が要る。', hp: 640, radius: 1.85, scale: 1.85, vision: 14, fov: Math.PI * 2, base: 2000, turn: 3.4 },
-    { id: 'cat', name: 'ネコ', stars: 3, atk: 68, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 1040, radius: 3.0, scale: 2.2, vision: 19, fov: 1.25, base: 3000, turn: 3.2 }
+    { id: 'cat', name: 'ネコ', stars: 3, atk: 68, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 1040, radius: 3.0, scale: 2.2, vision: 19, fov: 1.25, base: 3000, turn: 4.2 }
   ];
 
   var CSS = [
@@ -1217,7 +1217,10 @@
     if (b.seq) return;
     if (b.stuckT > 0) { b.stuckT -= dt * BOSS_SPEED; return; }
     // 向いていない方向へは攻撃しない。まず生き物の速度で向き直る
-    var attackGate = selectedBoss.id === 'snake' ? 1.2 : .75;
+    // ネコの飛びかかりは、しっかりこちらを向いてからでないと出ない
+    var attackGate = selectedBoss.id === 'snake' ? 1.2
+      : selectedBoss.id === 'cat' ? (b.leapPounce || d >= 11 ? .18 : .45)
+      : .75;
     if (Math.abs(angleDiff(toPlayer, b.facing)) > attackGate) return;
 
     if (selectedBoss.id === 'crow') updateCrow(dt, d);
