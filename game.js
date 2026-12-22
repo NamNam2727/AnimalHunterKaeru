@@ -210,6 +210,12 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // 質感の階調を出すための色調補正
+    if (THREE.ACESFilmicToneMapping) {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+    }
+    if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87b5d6);
     scene.fog = new THREE.Fog(0x87b5d6, 28, 58);
@@ -225,6 +231,10 @@
     sun.shadow.camera.left = -20; sun.shadow.camera.right = 20;
     sun.shadow.camera.top = 20; sun.shadow.camera.bottom = -20;
     scene.add(sun);
+    // 背後からの弱い光で、毛や羽毛の輪郭を立てる
+    var rim = new THREE.DirectionalLight(0xbcd6ff, .45);
+    rim.position.set(-10, 8, -14);
+    scene.add(rim);
 
     env = window.AHModels.createEnvironment();
     scene.add(env);
