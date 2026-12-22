@@ -881,10 +881,12 @@
     if (!atk || atk.done) return;
     atk.done = true;
     var d = dist2D(p.pos, atk.target);
-    var directD = dist2D(p.pos, b.pos);
-    var hit = d <= atk.radius || (atk.type === 'peck' && directD < 5) ||
-      (atk.type === 'swipe' && directD < 6) || (atk.type === 'bite' && directD < 6.4) ||
-      (atk.type === 'lunge' && directD < 5);
+    var hit;
+    if (atk.type === 'swipe') hit = inFront(4.4, .8);
+    else if (atk.type === 'bite') hit = inFront(4.6, .75);
+    else if (atk.type === 'lunge') hit = d <= atk.radius || inFront(4.6, .7);
+    else if (atk.type === 'confused') hit = inFront(3.9, 1.0);
+    else hit = d <= atk.radius;
     if (atk.type === 'pounce' || atk.type === 'dive' || atk.type === 'lunge' || atk.type === 'leap') {
       // 飛びかかった体は、着地点にそのまま残る。元の位置へ戻らない
       b.pos.copy(atk.target);
@@ -952,9 +954,14 @@
     if (p.hp <= 0) { endSeq(false); finishHunt(false, false); }
     updateHUD();
   }
-  function seqHit(dmg, radius) {
+  function inFront(range, cone) {
     var b = S.boss, p = S.player;
-    if (dist2D(p.pos, b.pos) > radius) return;
+    if (dist2D(p.pos, b.pos) > range) return false;
+    return Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing)) <= cone;
+  }
+  function seqHit(dmg, range, cone) {
+    var b = S.boss, p = S.player;
+    if (!inFront(range, cone)) return;
     if (selectedFrog.id === 'hiki' && S.time <= p.parryUntil) {
       p.parryUntil = -1; S.parries++;
       b.hp = Math.max(0, b.hp - 20); S.damageDealt += 20; b.flash = .2;
@@ -973,7 +980,9 @@
     if (seq.kind === 'talon' || seq.kind === 'catCombo' || seq.kind === 'peck4') {
       if (seq.hits > 0 && seq.t >= seq.nextAt) {
         seq.hits--; seq.nextAt += seq.kind === 'peck4' ? .42 : .34;
-        seqHit(seq.kind === 'talon' ? 9 : seq.kind === 'peck4' ? 12 : 11, seq.kind === 'talon' ? 5.4 : seq.kind === 'peck4' ? 5.2 : 6.4);
+        seqHit(seq.kind === 'talon' ? 9 : seq.kind === 'peck4' ? 12 : 11,
+          seq.kind === 'talon' ? 4.9 : seq.kind === 'peck4' ? 4.7 : 5.1,
+          seq.kind === 'peck4' ? .62 : .95);
         beep(seq.kind === 'talon' ? 1300 : 500, .12, 'sawtooth', .06, 200);
         if (!b.seq) return;
       }
@@ -1220,7 +1229,7 @@
     moveBossToward(target, 5.2, dt);
     b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * 1.2);
     if (b.flyT > 2.4 && !b.attack && Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing)) < .8) {
-      startBossAttack('dive', .72, 22, 3.8, p.pos, '');
+      startBossAttack('dive', .72, 22, 3.3, p.pos, '');
       b.attackCd = 2.6;
       b.flyPhase = 'ground';
       b.flyT = 0;
@@ -1232,10 +1241,10 @@
       moveBossToward(p.pos, 2.65, dt);
     } else if (d > 6) {
       // 大きく体を引いて飛びかかる噛みつき。決まれば巻き付き拘束へ
-      startBossAttack('lunge', .85, 20, 3.8, p.pos, '');
+      startBossAttack('lunge', .85, 20, 3.4, p.pos, '');
       b.attackCd = 2.4;
     } else {
-      startBossAttack('bite', .58, 20, 3.4, p.pos, '');
+      startBossAttack('bite', .58, 20, 4.6, p.pos, '');
       b.attackCd = 1.7;
     }
   }
@@ -1253,10 +1262,10 @@
       startSeq('catCombo');
       b.attackCd = 2.1;
     } else if (d <= 5.8) {
-      startBossAttack('swipe', .42, 24, 3.8, p.pos, '');
+      startBossAttack('swipe', .42, 24, 4.4, p.pos, '');
       b.attackCd = 1.35;
     } else if (d >= 8 && d <= 16) {
-      startBossAttack('pounce', .68, 34, 4.2, p.pos, '');
+      startBossAttack('pounce', .68, 34, 3.6, p.pos, '');
       b.attackCd = 2.2;
     } else {
       moveBossToward(p.pos, 4.35, dt);
