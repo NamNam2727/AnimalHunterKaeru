@@ -663,6 +663,16 @@
     if (b.vibrationT > 0) b.vibrationT -= dt;
 
     if (b.state === 'confused') {
+      // 混乱中でも、こちらを視認したら発見状態になって襲いかかる
+      if (isSeenByBoss()) {
+        b.state = 'discovered'; b.stateT = 0; b.confusedT = 0;
+        b.attack = null;
+        b.attackCd = Math.min(b.attackCd, .3);
+        b.lastKnown.copy(p.pos);
+        showMsg('視認された！混乱から発見へ', 1.3);
+        beep(selectedBoss.id === 'crow' ? 1500 : selectedBoss.id === 'cat' ? 880 : 240, .28, 'sawtooth', .07, 180);
+        return;
+      }
       b.confusedT -= dt;
       if (b.confusedT <= 0) {
         b.state = 'alert'; b.alertT = 6; b.stateT = 0;
