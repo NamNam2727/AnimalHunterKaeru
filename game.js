@@ -204,6 +204,8 @@
     selectAnim = dir;
     renderFrogSelect();
     previewSelection();
+    // 切り替え直後は、正面を向く少し前から回転を始める
+    if (playerMesh) playerMesh.rotation.y = -.55;
     beep(660, .07, 'triangle', .05, 880);
   }
   function cycleBoss(dir) {
@@ -212,6 +214,7 @@
     selectAnim = dir;
     renderBossSelect();
     previewSelection();
+    if (bossMesh) bossMesh.rotation.y = -.55;
     beep(440, .07, 'triangle', .05, 330);
   }
   // 左右スライドでターンテーブルのように切り替える
@@ -390,14 +393,14 @@
     } else if (mode === 'bossSelect') {
       // 討伐対象：中央よりやや左でゆっくり回転
       bossMesh.position.set(-1.85, 0, 0);
-      bossMesh.rotation.y = .4;
+      bossMesh.rotation.y = -.55;
       playerMesh.visible = false;
       camera.position.set(0, 2.7, 9.2);
       camera.lookAt(0, 1.05, 0);
     } else {
       // カエル選択：中央よりやや左でゆっくり回転
       playerMesh.position.set(-1.85, 0, 0);
-      playerMesh.rotation.y = .4;
+      playerMesh.rotation.y = -.55;
       var base = selectedFrog.id === 'ama' ? .72 : selectedFrog.id === 'tono' ? .92 : selectedFrog.id === 'hiki' ? 1.08 : 1.34;
       playerMesh.scale.setScalar(base * 1.55);
       bossMesh.visible = false;
@@ -1144,11 +1147,11 @@
       if (selectAnim !== 0) selectAnim *= Math.pow(.0018, dt);
       if (Math.abs(selectAnim) < .01) selectAnim = 0;
       if (S && S.mode === 'frogSelect') {
-        playerMesh.rotation.y += dt * .55 + slide * dt * 2.2;
+        playerMesh.rotation.y += dt * .55;
         playerMesh.position.x = -1.85 + slide;
         playerMesh.position.y = Math.abs(Math.sin(t * 2.2)) * .07;
       } else if (S && S.mode === 'bossSelect') {
-        bossMesh.rotation.y += dt * .5 + slide * dt * 2.2;
+        bossMesh.rotation.y += dt * .5;
         bossMesh.position.x = -1.85 + slide;
         animateBossModel(t, dt, true);
       } else {
