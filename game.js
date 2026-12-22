@@ -27,7 +27,7 @@
     { id: 'ama', name: 'アマガエル', passive: 'ステルス', strength: 1, desc: '止まると姿が溶ける最小の狩人。体力も攻撃も最低だが、敵の背後からクリティカルを重ねれば天敵すら倒せる。上級者向け。', hp: 60, tongue: 4, bite: 7, speed: 3.3, jump: 3.4, air: .55, iframe: .2, pitch: 1400, mult: 2 },
     { id: 'tono', name: 'トノサマガエル', passive: 'ハイジャンプ', strength: 2, desc: '跳躍距離と無敵時間が2倍の俊足。大きな跳躍で敵の攻撃を躱し、死角へ回り込む立ち回りが得意。', hp: 85, tongue: 6, bite: 10, speed: 3.7, jump: 6.8, air: .8, iframe: .4, pitch: 700, mult: 1.5 },
     { id: 'hiki', name: 'ヒキガエル', passive: '毒パリィ', strength: 3, desc: '鈍重だが頑丈。敵の攻撃が触れる瞬間にタップすると体を膨らませて無効化し、毒で反撃する。ジャンプは短い。', hp: 130, tongue: 8, bite: 13, speed: 2.3, jump: 2.0, air: .48, iframe: .2, pitch: 420, mult: 1.25 },
-    { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', strength: 4, desc: '最大級の体躯と顎。攻撃を受けても吹き飛ばず仰け反らない。体力と噛みつきは最強だが、真正面の殴り合いは危険。', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
+    { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', strength: 4, desc: '北米原産の特定外来生物。最大級の体躯と顎を持ち、攻撃を受けても吹き飛ばず仰け反らない。体力と噛みつきは最強だが、真正面の殴り合いは危険。', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
   ];
   var BOSSES = [
     { id: 'crow', name: 'カラス', stars: 1, atk: 22, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.6 },
