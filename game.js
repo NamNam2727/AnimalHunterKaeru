@@ -30,9 +30,9 @@
     { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', desc: '吹き飛ばない。体力と噛みつきが最強', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
   ];
   var BOSSES = [
-    { id: 'crow', name: 'カラス', desc: '蟻浴中を狙え。半分削ると空から襲う', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.0 },
-    { id: 'snake', name: 'ヘビ', desc: '熱と振動を感じる。泥水と囮が鍵', hp: 320, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 1.5 },
-    { id: 'cat', name: 'ネコ', desc: '大きく速く強い。死角に入れ', hp: 520, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 1.35 }
+    { id: 'crow', name: 'カラス', desc: '蟻浴中を狙え。半分削ると空から襲う', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.6 },
+    { id: 'snake', name: 'ヘビ', desc: '熱と振動を感じる。泥水と囮が鍵', hp: 320, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 3.4 },
+    { id: 'cat', name: 'ネコ', desc: '大きく速く強い。死角に入れ', hp: 520, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 3.2 }
   ];
 
   var CSS = [
@@ -498,6 +498,12 @@
 
   function damageBoss(base, label) {
     var p = S.player, b = S.boss;
+    // 飛行中のカラスには攻撃が届かない
+    if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') {
+      popText('届かない', false);
+      showMsg('飛んでいて攻撃が届かない', .9);
+      return;
+    }
     var seen = isSeenByBoss();
     var crit = b.state !== 'discovered' && !seen;
     var dmg = base;
@@ -1004,6 +1010,24 @@
       bossMesh.position.set(b.pos.x, bossY, b.pos.z);
     }
     bossMesh.rotation.y = b.facing;
+    // 旋回速度を測って、種ごとの旋回モーションに使う
+    var rawTurnVel = dt > 0 ? angleDiff(b.facing, b.prevFacing === undefined ? b.facing : b.prevFacing) / dt : 0;
+    b.turnVel = (b.turnVel || 0) * .55 + clamp(rawTurnVel, -5, 5) * .45;
+    b.prevFacing = b.facing;
+    bossMesh.rotation.x = 0;
+    bossMesh.rotation.z = 0;
+    if (selectedBoss.id === 'crow' && b.flyPhase !== 'fly' && Math.abs(b.turnVel) > .35) {
+      // トントンと跳ねながら旋回する
+      bossMesh.position.y += Math.abs(Math.sin(t * 15)) * .16;
+      bossMesh.rotation.z = clamp(-b.turnVel * .07, -.22, .22);
+      bossMesh.rotation.x = Math.sin(t * 15) * .06;
+    }
+    if (selectedBoss.id === 'cat' && Math.abs(b.turnVel) > .35) {
+      // 前足を軸に、後ろ足の蹴りで体を振る
+      bossMesh.position.y += Math.abs(Math.sin(t * 11)) * .07;
+      bossMesh.rotation.z = clamp(-b.turnVel * .09, -.3, .3);
+      bossMesh.rotation.x = -.05;
+    }
     if (b.flash > 0) bossMesh.position.y += Math.sin(t * 70) * .035;
     animateBossModel(t, dt, false);
 
@@ -1024,37 +1048,60 @@
     if (selectedBoss.id === 'crow' && u.wingL) {
       var flying = !preview && S.boss.flyPhase === 'fly';
       var anting = state === 'unaware';
-      var flap = flying ? Math.sin(t * 13) * .85 : anting ? .55 + Math.sin(t * 2.2) * .12 : Math.sin(t * 3) * .08;
-      u.wingL.rotation.z = .18 + flap;
-      u.wingR.rotation.z = -.18 - flap;
-      if (u.head) u.head.position.y = anting ? 1.25 + Math.abs(Math.sin(t * 5)) * .18 : 1.62;
+      var turnVel = preview ? 0 : (S.boss.turnVel || 0);
+      var hopping = !flying && Math.abs(turnVel) > .35;
+      var flap = flying ? Math.sin(t * 13) * .85 : anting ? .55 + Math.sin(t * 2.2) * .12
+        : hopping ? .3 + Math.abs(Math.sin(t * 15)) * .35 : Math.sin(t * 3) * .08;
+      u.wingL.rotation.z = .18 + flap + clamp(turnVel * .05, -.18, .18);
+      u.wingR.rotation.z = -.18 - flap + clamp(turnVel * .05, -.18, .18);
+      if (u.head) u.head.position.y = anting ? 1.25 + Math.abs(Math.sin(t * 5)) * .18
+        : hopping ? 1.62 + Math.sin(t * 15) * .07 : 1.62;
       if (u.lowerBeak) u.lowerBeak.rotation.x = Math.PI / 2.05 + (state === 'discovered' ? Math.abs(Math.sin(t * 7)) * .22 : 0);
     }
     if (selectedBoss.id === 'snake' && u.segments) {
       var speed = state === 'discovered' ? 7 : state === 'alert' ? 4.5 : 1.6;
+      var snakeTurn = preview ? 0 : (S.boss.turnVel || 0);
       u.segments.forEach(function (seg, i) {
-        seg.position.x = Math.sin(t * speed - i * .55) * .16 * (i / u.segments.length);
+        var frac = i / u.segments.length;
+        // 急旋回では体が大きく曲がり、尾側が遅れてついてくる
+        seg.position.x = Math.sin(t * speed - i * .55) * .16 * frac
+          - clamp(snakeTurn, -3.4, 3.4) * .34 * frac * frac;
         seg.position.y = Math.max(.12, .24 - i * .004) + Math.sin(t * speed - i * .55) * .025;
       });
       if (u.head) {
         var raise = !preview && S.boss.attack && S.boss.attack.type === 'bite' ? .55 : state === 'discovered' ? .28 : .08;
         u.head.position.y = raise + Math.sin(t * 2.4) * .04;
         u.head.rotation.x = -raise * .35;
+        u.head.rotation.y = clamp(snakeTurn * .16, -.5, .5);
       }
       if (u.tongue) u.tongue.visible = Math.sin(t * 2.7) > .35;
       if (u.jaw) u.jaw.position.y = state === 'discovered' ? .02 : .1;
     }
     if (selectedBoss.id === 'cat' && u.legs) {
       var moving = state === 'discovered' || state === 'alert';
+      var catTurn = preview ? 0 : (S.boss.turnVel || 0);
+      var pivoting = Math.abs(catTurn) > .35;
       u.legs.forEach(function (leg, i) {
-        leg.rotation.x = moving ? Math.sin(t * 9 + (i % 2) * Math.PI + Math.floor(i / 2) * .6) * .42 : 0;
+        if (pivoting && i < 2) {
+          // 前足は地面についたまま軸になる
+          leg.rotation.x = Math.sin(t * 11 + i * Math.PI) * .08;
+        } else if (pivoting) {
+          // 後ろ足を蹴って反動で急旋回する
+          leg.rotation.x = -.55 + Math.abs(Math.sin(t * 11 + i * Math.PI)) * .75;
+        } else {
+          leg.rotation.x = moving ? Math.sin(t * 9 + (i % 2) * Math.PI + Math.floor(i / 2) * .6) * .42 : 0;
+        }
       });
       if (u.tailSegs) {
         u.tailSegs.forEach(function (seg, i) {
-          seg.position.x = Math.sin(t * (state === 'discovered' ? 5.2 : 2.2) - i * .55) * .09 * i;
+          seg.position.x = Math.sin(t * (state === 'discovered' ? 5.2 : 2.2) - i * .55) * .09 * i
+            - clamp(catTurn, -3.2, 3.2) * .05 * i;
         });
       }
-      if (u.head) u.head.rotation.z = state === 'unaware' ? Math.sin(t * 1.8) * .12 : 0;
+      if (u.head) {
+        u.head.rotation.z = state === 'unaware' ? Math.sin(t * 1.8) * .12 : clamp(-catTurn * .05, -.18, .18);
+        u.head.rotation.y = clamp(catTurn * .1, -.35, .35);
+      }
     }
   }
 
