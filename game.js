@@ -927,7 +927,8 @@
         showMsg('巻き付かれた！連打で振りほどけ', 1.6);
         return;
       }
-      if (landed && p.hp > 0 && atk.type === 'pounce') {
+      // 押さえ込めるのは着地点のすぐ近くにいる時だけ。爪の端がかすった程度では拘束されない
+      if (landed && p.hp > 0 && atk.type === 'pounce' && dist2D(p.pos, atk.target) <= 2.0) {
         // 飛びかかりが決まったら、押さえ込んで噛みつき続ける
         b.attack = null;
         startSeq('catGrapple');
@@ -951,11 +952,11 @@
   // 連撃・拘束などの複数段攻撃。予備動作の後に判定が来る
   function startSeq(kind) {
     var b = S.boss;
-    if (kind === 'talon') b.seq = { kind: kind, t: 0, hits: 3, nextAt: .62 };
+    if (kind === 'talon') b.seq = { kind: kind, t: 0, hits: 3, nextAt: .67 }; // 脚が振り下ろし切る瞬間に判定
     else if (kind === 'peck4') b.seq = { kind: kind, t: 0, hits: 4, nextAt: .5 };
-    else if (kind === 'catCombo') b.seq = { kind: kind, t: 0, hits: 3, nextAt: .62 };
+    else if (kind === 'catCombo') b.seq = { kind: kind, t: 0, hits: 3, nextAt: .79 }; // 手が振り下ろし切る瞬間に判定
     else if (kind === 'constrict') { b.seq = { kind: kind, t: 0, nextTick: .55 }; S.player.grapple = { taps: 0, kind: kind }; }
-    else if (kind === 'catGrapple') { b.seq = { kind: kind, t: 0, nextTick: .75 }; S.player.grapple = { taps: 0, kind: kind }; }
+    else if (kind === 'catGrapple') { b.seq = { kind: kind, t: 0, nextTick: .94 }; S.player.grapple = { taps: 0, kind: kind }; } // 頭の突き出しが最大になる瞬間に判定
     b.attack = null;
   }
   function endSeq(released) {
@@ -1012,7 +1013,7 @@
         beep(seq.kind === 'talon' ? 1300 : 500, .12, 'sawtooth', .06, 200);
         if (!b.seq) return;
       }
-      if (seq.t > (seq.kind === 'peck4' ? 2.05 : 1.62)) endSeq(false);
+      if (seq.t > (seq.kind === 'peck4' ? 2.05 : seq.kind === 'catCombo' ? 1.78 : 1.62)) endSeq(false);
       return;
     }
     // 拘束中：カエルは敵の正面に引き寄せられ、10回タップで脱出
@@ -1740,7 +1741,7 @@
         u.legs.forEach(function (leg, li) {
           // 足3連撃：浮き上がった体から左右の脚を交互に蹴り出す
           leg.rotation.x = talonSeq && talonSeq.t > .5
-            ? -Math.max(0, Math.sin((talonSeq.t - .5) * 18.5 + li * Math.PI)) * 1.15
+            ? -Math.max(0, Math.sin((talonSeq.t - .5) * 9.24 + li * Math.PI)) * 1.15
             : talonSeq ? Math.sin(t * 26 + li * Math.PI) * .25 : 0;
         });
       }
@@ -1843,7 +1844,7 @@
             leg.rotation.x = -2.3 * (raiseP2 * raiseP2 * (3 - 2 * raiseP2));
           } else {
             // 左右交互に振り下ろす3連撃
-            var swingPhase = (comboSeq.t - .62) * 18.5 + i * Math.PI;
+            var swingPhase = (comboSeq.t - .62) * 9.24 + i * Math.PI;
             leg.rotation.x = -2.3 + Math.max(0, Math.sin(swingPhase)) * 1.9;
           }
         } else if (grappleSeq && i < 2) {
