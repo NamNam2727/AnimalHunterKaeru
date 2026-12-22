@@ -1232,7 +1232,7 @@
     if (b.stuckT > 0) return;
     var desired = selectedBoss.id === 'crow' ? 4.8
       : selectedBoss.id === 'snake' ? 8.2
-      : (d < 7.5 ? 5.6 : 11.5);
+      : (b.leapPounce ? 10.5 : 5.2);
     if (b.recoilT > 0) {
       // 伸ばした体を引き戻すように、すっと後ろへ下がる
       b.recoilT -= dt;
@@ -1311,24 +1311,34 @@
   }
   function updateCat(dt, d) {
     var p = S.player, b = S.boss;
-    if (d <= 7 && Math.random() < .28) {
-      // カエルを飛び越えて反対側へ回り込む（ダメージなしの移動）
+    if (b.leapPounce && d >= 7 && d <= 16) {
+      // 飛び越えた先で振り向き、飛びかかりの射程から襲いかかる
+      b.leapPounce = false;
+      startBossAttack('pounce', .68, 34, 3.6, p.pos, '');
+      b.attackCd = 2.2;
+    } else if (d <= 7 && Math.random() < .28) {
+      // カエルを余裕を持って遠めに飛び越え、飛びかかりの射程位置に着地する
       var dir = new THREE.Vector3().subVectors(p.pos, b.pos); dir.y = 0; dir.normalize();
-      var target = p.pos.clone().addScaledVector(dir, 7.5);
+      var target = p.pos.clone().addScaledVector(dir, 10.5);
       clampArena(target);
-      startBossAttack('leap', .78, 0, -1, target, '');
-      b.attackCd = 1.6;
-    } else if (d <= 6.2 && Math.random() < .42) {
+      startBossAttack('leap', .9, 0, -1, target, '');
+      b.attackCd = 1.1;
+      b.leapPounce = true;
+    } else if (d <= 5.4 && Math.random() < .42) {
       // 体を引いて両手を上げ、3連撃
+      b.leapPounce = false;
       startSeq('catCombo');
       b.attackCd = 2.1;
-    } else if (d <= 5.8) {
+    } else if (d <= 4.9) {
+      b.leapPounce = false;
       startBossAttack('swipe', .42, 24, 4.4, p.pos, '');
       b.attackCd = 1.35;
-    } else if (d >= 8 && d <= 16) {
+    } else if (d >= 8 && d <= 16 && Math.random() < .55) {
+      b.leapPounce = false;
       startBossAttack('pounce', .68, 34, 3.6, p.pos, '');
       b.attackCd = 2.2;
     } else {
+      // 近距離を好む。届かない距離では攻撃せず、まず詰める
       moveBossToward(p.pos, 4.35, dt);
     }
   }
