@@ -102,6 +102,7 @@
     '#ah-knob{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(183,255,122,.85);left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 4px 14px rgba(0,0,0,.4)}',
     '.ah-pop{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:24px;color:#fff;text-shadow:0 3px 8px #000;pointer-events:none;z-index:7;animation:ahpop .85s ease-out forwards}',
     '.ah-pop.crit{color:#ffe14d;font-size:34px}',
+    '.ah-pop.player{color:#ff453a;font-size:34px;text-shadow:0 3px 8px #000,0 0 18px rgba(255,40,30,.8)}',
     '@keyframes ahpop{0%{opacity:0;margin-top:12px}18%{opacity:1}100%{opacity:0;margin-top:-52px}}',
     '.ah-result{text-align:center;justify-content:center}',
     '.ah-result .big{font-family:"Yuji Syuku","Kaisei Decol",serif;font-size:clamp(52px,15vw,84px);color:#b7ff7a;text-shadow:0 5px 0 #173d16,0 9px 24px #000}',
@@ -547,12 +548,13 @@
     S.msg = text; S.msgT = dur || 1.6;
     el('ah-msg').textContent = text;
   }
-  function popText(text, crit) {
+  // 敵へのダメージは画面上寄りに白・黄色、自分が受けたダメージは下寄りに赤で出す
+  function popText(text, kind) {
     var d = document.createElement('div');
-    d.className = 'ah-pop' + (crit ? ' crit' : '');
+    d.className = 'ah-pop' + (kind === true ? ' crit' : kind === 'player' ? ' player' : '');
     d.textContent = text;
     d.style.left = (42 + Math.random() * 16) + '%';
-    d.style.top = '34%';
+    d.style.top = kind === 'player' ? '60%' : '34%';
     el('ah-root').appendChild(d);
     setTimeout(function () { d.remove(); }, 900);
   }
@@ -811,7 +813,7 @@
       return false;
     }
     p.hp = Math.max(0, p.hp - dmg);
-    popText('-' + dmg, false);
+    popText('-' + dmg, 'player');
     beep(140, .25, 'sawtooth', .11, 70);
     if (selectedFrog.id !== 'ushi') {
       var dir = new THREE.Vector3().subVectors(p.pos, fromPos); dir.y = 0;
@@ -947,7 +949,7 @@
     dmg = Math.round(dmg * BOSS_ATK);
     var p = S.player;
     p.hp = Math.max(0, p.hp - dmg);
-    popText('-' + dmg, false);
+    popText('-' + dmg, 'player');
     p.stealth = false; p.stillT = 0;
     beep(120, .2, 'sawtooth', .1, 60);
     if (p.hp <= 0) { endSeq(false); finishHunt(false, false); }
