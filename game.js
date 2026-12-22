@@ -1005,6 +1005,12 @@
     var b = S.boss, p = S.player, seq = b.seq;
     seq.t += dt * BOSS_SPEED * (catEnraged() ? 1.5 : 1);
     if (seq.kind === 'talon' || seq.kind === 'catCombo' || seq.kind === 'peck4') {
+      // ネコ3連撃は両手を上げた後、少し前進してから振り下ろす
+      if (seq.kind === 'catCombo' && seq.t >= .5 && seq.t < .79) {
+        b.pos.x += Math.sin(b.facing) * 4.2 * dt * (catEnraged() ? 1.5 : 1);
+        b.pos.z += Math.cos(b.facing) * 4.2 * dt * (catEnraged() ? 1.5 : 1);
+        clampArena(b.pos);
+      }
       if (seq.hits > 0 && seq.t >= seq.nextAt) {
         seq.hits--; seq.nextAt += seq.kind === 'peck4' ? .42 : .34;
         seqHit(seq.kind === 'talon' ? 9 : seq.kind === 'peck4' ? 12 : 11,
