@@ -1,0 +1,1065 @@
+// game.js - ANIMAL HUNTER かえる
+(function () {
+  'use strict';
+
+  function topExclusionHeight() { return window.innerHeight >= 812 ? 98 : 74; }
+  function adjustLayout() {
+    document.documentElement.style.setProperty('--exclusion-height', topExclusionHeight() + 'px');
+  }
+  window.addEventListener('resize', adjustLayout);
+  adjustLayout();
+
+  var scoreSent = false;
+  function reportScore(score) {
+    if (scoreSent) return;
+    scoreSent = true;
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'gameOver', score: Math.floor(score) }, '*');
+    }
+  }
+
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  var FROGS = [
+    { id: 'ama', name: 'アマガエル', passive: 'ステルス', desc: '止まると姿が溶ける。最小・最弱・上級者向け', hp: 60, tongue: 4, bite: 7, speed: 3.3, jump: 3.4, air: .55, iframe: .2, pitch: 1400, mult: 2 },
+    { id: 'tono', name: 'トノサマガエル', passive: 'ハイジャンプ', desc: '跳躍距離と無敵時間が2倍', hp: 85, tongue: 6, bite: 10, speed: 3.7, jump: 6.8, air: .8, iframe: .4, pitch: 700, mult: 1.5 },
+    { id: 'hiki', name: 'ヒキガエル', passive: '毒パリィ', desc: '接触の瞬間にタップで膨らんで反撃', hp: 130, tongue: 8, bite: 13, speed: 2.3, jump: 2.0, air: .48, iframe: .2, pitch: 420, mult: 1.25 },
+    { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', desc: '吹き飛ばない。体力と噛みつきが最強', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
+  ];
+  var BOSSES = [
+    { id: 'crow', name: 'カラス', desc: '蟻浴中を狙え。半分削ると空から襲う', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000 },
+    { id: 'snake', name: 'ヘビ', desc: '熱と振動を感じる。泥水と囮が鍵', hp: 320, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000 },
+    { id: 'cat', name: 'ネコ', desc: '大きく速く強い。死角に入れ', hp: 520, radius: 1.35, vision: 13, fov: 1.25, base: 3000 }
+  ];
+
+  var CSS = [
+    '#ah-root{position:fixed;inset:0;overflow:hidden;background:#071008;font-family:"Hiragino Sans","Noto Sans JP",sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}',
+    '#ah-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}',
+    '.ah-screen{position:absolute;inset:0;padding:calc(var(--exclusion-height) + 8px) 14px 14px;box-sizing:border-box;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(4,12,6,.72),rgba(4,12,6,.28) 45%,rgba(4,12,6,.82));z-index:5}',
+    '.ah-hidden{display:none!important}',
+    '.ah-title{text-align:center;line-height:.95;text-shadow:0 3px 14px #000}',
+    '.ah-title .en{font-family:Georgia,serif;font-weight:900;letter-spacing:.14em;font-size:clamp(24px,7vw,40px)}',
+    '.ah-title .jp{font-family:"Yuji Syuku","Kaisei Decol",serif;font-size:clamp(58px,17vw,96px);color:#b7ff7a;text-shadow:0 0 22px rgba(120,255,80,.45),0 5px 0 #173d16,0 9px 22px #000;transform:rotate(-2deg)}',
+    '.ah-sub{text-align:center;font-size:13px;opacity:.92;margin:2px 0 8px;text-shadow:0 2px 6px #000}',
+    '.ah-label{font-size:13px;font-weight:800;letter-spacing:.12em;margin:7px 2px 5px;text-shadow:0 2px 5px #000}',
+    '.ah-frogs{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+    '.ah-card{border:2px solid rgba(255,255,255,.28);background:rgba(8,24,12,.78);border-radius:14px;padding:9px 10px;color:#fff;text-align:left;min-height:86px;box-sizing:border-box}',
+    '.ah-card.sel{border-color:#b7ff7a;background:rgba(35,83,31,.92);box-shadow:0 0 0 2px rgba(183,255,122,.25),0 6px 18px rgba(0,0,0,.4)}',
+    '.ah-card .nm{font-size:18px;font-weight:900}',
+    '.ah-card .ps{font-size:12px;color:#b7ff7a;font-weight:800;margin:1px 0}',
+    '.ah-card .ds{font-size:11px;line-height:1.35;opacity:.9}',
+    '.ah-bosses{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}',
+    '.ah-boss{border:2px solid rgba(255,255,255,.28);background:rgba(24,10,10,.8);border-radius:14px;padding:8px 6px;color:#fff;text-align:center;box-sizing:border-box}',
+    '.ah-boss.sel{border-color:#ffb3a7;background:rgba(91,28,22,.92)}',
+    '.ah-boss .nm{font-size:19px;font-weight:900}',
+    '.ah-boss .ds{font-size:10px;line-height:1.3;opacity:.9;margin-top:2px}',
+    '.ah-start{margin-top:auto;border:0;border-radius:999px;padding:16px;font-size:21px;font-weight:900;letter-spacing:.18em;color:#10240d;background:linear-gradient(180deg,#d8ff9a,#7ed957);box-shadow:0 8px 24px rgba(0,0,0,.45)}',
+    '.ah-how{font-size:11.5px;line-height:1.55;text-align:center;margin-top:8px;text-shadow:0 2px 5px #000}',
+    '#ah-hud{position:absolute;inset:0;pointer-events:none;z-index:4}',
+    '#ah-bossbar{position:absolute;left:16px;right:16px;top:calc(var(--exclusion-height) + 10px);text-shadow:0 2px 6px #000}',
+    '#ah-bossname{display:flex;justify-content:space-between;font-weight:900;font-size:17px;letter-spacing:.08em}',
+    '.ah-bar{height:13px;border:2px solid rgba(255,255,255,.75);border-radius:999px;background:rgba(0,0,0,.55);overflow:hidden;margin-top:3px}',
+    '.ah-fill{height:100%;width:100%;background:linear-gradient(90deg,#ff5a3c,#ffb03a);transition:width .18s}',
+    '#ah-state{font-size:13px;font-weight:900;color:#ffe28a}',
+    '#ah-playerbar{position:absolute;left:16px;right:16px;bottom:18px;text-shadow:0 2px 6px #000}',
+    '#ah-playername{display:flex;justify-content:space-between;font-weight:900;font-size:14px}',
+    '#ah-playerfill{background:linear-gradient(90deg,#54d95e,#c6ff7a)}',
+    '#ah-msg{position:absolute;left:12px;right:12px;top:calc(var(--exclusion-height) + 74px);text-align:center;font-size:20px;font-weight:900;text-shadow:0 3px 10px #000;min-height:28px}',
+    '#ah-prompt{position:absolute;left:12px;right:12px;bottom:76px;text-align:center;font-size:13px;font-weight:700;text-shadow:0 2px 7px #000;opacity:.95}',
+    '#ah-quit{position:absolute;right:12px;top:calc(var(--exclusion-height) + 48px);pointer-events:auto;border:1px solid rgba(255,255,255,.5);background:rgba(0,0,0,.45);color:#fff;border-radius:999px;padding:6px 12px;font-weight:800}',
+    '#ah-touch{position:absolute;inset:0;z-index:3;touch-action:none}',
+    '#ah-stick{position:absolute;width:104px;height:104px;border:2px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(255,255,255,.08);transform:translate(-50%,-50%);display:none;pointer-events:none;z-index:6}',
+    '#ah-knob{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(183,255,122,.85);left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 4px 14px rgba(0,0,0,.4)}',
+    '.ah-pop{position:absolute;transform:translate(-50%,-50%);font-weight:900;font-size:24px;color:#fff;text-shadow:0 3px 8px #000;pointer-events:none;z-index:7;animation:ahpop .85s ease-out forwards}',
+    '.ah-pop.crit{color:#ffe14d;font-size:34px}',
+    '@keyframes ahpop{0%{opacity:0;margin-top:12px}18%{opacity:1}100%{opacity:0;margin-top:-52px}}',
+    '.ah-result{text-align:center;justify-content:center}',
+    '.ah-result .big{font-family:"Yuji Syuku","Kaisei Decol",serif;font-size:clamp(52px,15vw,84px);color:#b7ff7a;text-shadow:0 5px 0 #173d16,0 9px 24px #000}',
+    '.ah-result .score{font-size:28px;font-weight:900;margin:12px 0}',
+    '.ah-result .detail{font-size:15px;line-height:1.8}',
+    '.ah-row{display:flex;gap:10px;margin-top:22px}',
+    '.ah-row button{flex:1;border:0;border-radius:999px;padding:15px 8px;font-size:17px;font-weight:900}',
+    '.ah-primary{background:linear-gradient(180deg,#d8ff9a,#7ed957);color:#10240d}',
+    '.ah-secondary{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.45)!important}'
+  ].join('\n');
+
+  var scene, camera, renderer, clock;
+  var env = null, playerMesh = null, bossMesh = null;
+  var selectedFrog = FROGS[0], selectedBoss = BOSSES[0];
+  var S = null;
+  var audioCtx = null;
+
+  function el(id) { return document.getElementById(id); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function dist2D(a, b) { var dx = a.x - b.x, dz = a.z - b.z; return Math.sqrt(dx * dx + dz * dz); }
+  function angleTo(from, to) { return Math.atan2(to.x - from.x, to.z - from.z); }
+  function angleDiff(a, b) {
+    var d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+  function turnToward(current, target, maxStep) {
+    var d = angleDiff(target, current);
+    return current + clamp(d, -maxStep, maxStep);
+  }
+  function fmtTime(sec) {
+    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function beep(freq, dur, type, vol, slideTo) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), audioCtx.currentTime + dur);
+      g.gain.setValueAtTime(vol || .12, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch (e) { /* 音が出なくてもゲームは続く */ }
+  }
+  function croakSound(pitch) {
+    beep(pitch, .22, 'sawtooth', .08, pitch * .55);
+    setTimeout(function () { beep(pitch * .9, .26, 'sawtooth', .07, pitch * .5); }, 150);
+  }
+
+  function buildUI() {
+    var app = el('app');
+    var font = document.createElement('link');
+    font.rel = 'stylesheet';
+    font.href = 'https://fonts.googleapis.com/css2?family=Yuji+Syuku&family=Kaisei+Decol:wght@700&display=swap';
+    document.head.appendChild(font);
+
+    app.innerHTML =
+      '<style>' + CSS + '</style>' +
+      '<div id="ah-root">' +
+        '<canvas id="ah-canvas"></canvas>' +
+        '<div id="ah-touch" class="ah-hidden"></div>' +
+        '<div id="ah-hud" class="ah-hidden">' +
+          '<div id="ah-bossbar"><div id="ah-bossname"><span id="ah-boss-title"></span><span id="ah-state"></span></div>' +
+          '<div class="ah-bar"><div id="ah-bossfill" class="ah-fill"></div></div></div>' +
+          '<div id="ah-msg"></div><div id="ah-prompt"></div>' +
+          '<button id="ah-quit">やめる</button>' +
+          '<div id="ah-playerbar"><div id="ah-playername"><span id="ah-player-title"></span><span id="ah-timer"></span></div>' +
+          '<div class="ah-bar"><div id="ah-playerfill" class="ah-fill"></div></div></div>' +
+        '</div>' +
+        '<div id="ah-stick"><div id="ah-knob"></div></div>' +
+        '<div id="ah-select" class="ah-screen">' +
+          '<div class="ah-title"><div class="en">ANIMAL HUNTER</div><div class="jp">かえる</div></div>' +
+          '<div class="ah-sub">生身こそ武器。天敵を狩れ。</div>' +
+          '<div class="ah-label">カエルを選ぶ（上ほど難しい）</div><div class="ah-frogs" id="ah-frogs"></div>' +
+          '<div class="ah-label">討伐対象（左ほど易しい）</div><div class="ah-bosses" id="ah-bosses"></div>' +
+          '<button class="ah-start" id="ah-start">狩 猟 開 始</button>' +
+          '<div class="ah-how">スライド：移動 ／ 素早くスライドして離す：ジャンプ<br>タップ：舌・噛みつき ／ 長押し：鳴き声</div>' +
+        '</div>' +
+        '<div id="ah-result" class="ah-screen ah-result ah-hidden">' +
+          '<div class="big" id="ah-result-title"></div>' +
+          '<div class="score" id="ah-result-score"></div>' +
+          '<div class="detail" id="ah-result-detail"></div>' +
+          '<div class="ah-row"><button class="ah-secondary" id="ah-back">選び直す</button>' +
+          '<button class="ah-primary" id="ah-retry">もう一度狩る</button></div>' +
+        '</div>' +
+      '</div>';
+
+    var frogsBox = el('ah-frogs');
+    FROGS.forEach(function (f) {
+      var b = document.createElement('button');
+      b.className = 'ah-card' + (f === selectedFrog ? ' sel' : '');
+      b.innerHTML = '<div class="nm">' + f.name + '</div><div class="ps">' + f.passive + '</div><div class="ds">' + f.desc + '</div>';
+      b.addEventListener('click', function () {
+        selectedFrog = f;
+        Array.prototype.forEach.call(frogsBox.children, function (c) { c.classList.remove('sel'); });
+        b.classList.add('sel');
+        previewSelection();
+      });
+      frogsBox.appendChild(b);
+    });
+    var bossBox = el('ah-bosses');
+    BOSSES.forEach(function (boss) {
+      var b = document.createElement('button');
+      b.className = 'ah-boss' + (boss === selectedBoss ? ' sel' : '');
+      b.innerHTML = '<div class="nm">' + boss.name + '</div><div class="ds">' + boss.desc + '</div>';
+      b.addEventListener('click', function () {
+        selectedBoss = boss;
+        Array.prototype.forEach.call(bossBox.children, function (c) { c.classList.remove('sel'); });
+        b.classList.add('sel');
+        previewSelection();
+      });
+      bossBox.appendChild(b);
+    });
+
+    el('ah-start').addEventListener('click', startHunt);
+    el('ah-retry').addEventListener('click', startHunt);
+    el('ah-back').addEventListener('click', showSelect);
+    el('ah-quit').addEventListener('pointerdown', function (e) {
+      e.stopPropagation();
+      if (S && S.mode === 'hunt') finishHunt(false, true);
+    });
+    bindTouch();
+  }
+
+  function initScene() {
+    var canvas = el('ah-canvas');
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87b5d6);
+    scene.fog = new THREE.Fog(0x87b5d6, 28, 58);
+    camera = new THREE.PerspectiveCamera(62, 1, .1, 120);
+    camera.position.set(0, 6, -11);
+
+    var hemi = new THREE.HemisphereLight(0xcfe8ff, 0x2d4a24, .95);
+    scene.add(hemi);
+    var sun = new THREE.DirectionalLight(0xfff2cf, 1.35);
+    sun.position.set(12, 20, 8);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -20; sun.shadow.camera.right = 20;
+    sun.shadow.camera.top = 20; sun.shadow.camera.bottom = -20;
+    scene.add(sun);
+
+    env = window.AHModels.createEnvironment();
+    scene.add(env);
+    clock = new THREE.Clock();
+    resize();
+    window.addEventListener('resize', resize);
+    renderer.setAnimationLoop(tick);
+  }
+  function resize() {
+    if (!renderer) return;
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  function clearEntities() {
+    if (playerMesh) { scene.remove(playerMesh); playerMesh = null; }
+    if (bossMesh) { scene.remove(bossMesh); bossMesh = null; }
+  }
+  function makeEntities() {
+    clearEntities();
+    playerMesh = window.AHModels.createFrog(selectedFrog.id);
+    bossMesh = selectedBoss.id === 'crow' ? window.AHModels.createCrow()
+      : selectedBoss.id === 'snake' ? window.AHModels.createSnake()
+      : window.AHModels.createCat();
+    scene.add(playerMesh, bossMesh);
+  }
+  function previewSelection() {
+    if (!scene) return;
+    makeEntities();
+    playerMesh.position.set(-1.6, 0, 2.5);
+    playerMesh.rotation.y = .5;
+    bossMesh.position.set(1.8, 0, -2.5);
+    bossMesh.rotation.y = Math.PI + .35;
+    camera.position.set(0, 4.6, 10.5);
+    camera.lookAt(0, 1, -1);
+  }
+  function showSelect() {
+    if (S) S.mode = 'select';
+    el('ah-result').classList.add('ah-hidden');
+    el('ah-hud').classList.add('ah-hidden');
+    el('ah-touch').classList.add('ah-hidden');
+    el('ah-select').classList.remove('ah-hidden');
+    previewSelection();
+  }
+
+  function startHunt() {
+    scoreSent = false;
+    makeEntities();
+    var bossFacing = selectedBoss.id === 'crow' ? 2.5 : selectedBoss.id === 'snake' ? -2.2 : 2.9;
+    S = {
+      mode: 'hunt', time: 0, msg: '', msgT: 0,
+      player: {
+        pos: new THREE.Vector3(0, 0, 8.5), hp: selectedFrog.hp, maxHp: selectedFrog.hp,
+        vel: new THREE.Vector3(), jumpT: -1, jumpDur: .55, jumpFrom: new THREE.Vector3(), jumpTo: new THREE.Vector3(),
+        iframe: 0, attackCd: 0, tongueT: 0, tongueLen: 0, biteT: 0, stealth: false, stillT: 0,
+        muddy: 0, slow: 0, parryUntil: -1, parryT: 0, croakT: 0, knock: new THREE.Vector3(), moving: false
+      },
+      boss: {
+        pos: new THREE.Vector3(0, 0, -2), hp: selectedBoss.hp, maxHp: selectedBoss.hp,
+        facing: bossFacing, state: 'unaware', stateT: 0, alertT: 0, confusedT: 0,
+        critChain: 0, critWindow: 0, attack: null, attackCd: 1.2, flash: 0,
+        lastKnown: new THREE.Vector3(0, 0, 8.5), vibration: null, vibrationT: 0,
+        flyPhase: 'ground', flyT: 0, stuckT: 0, animSeed: Math.random() * 10
+      },
+      input: { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0, startT: 0, maxDist: 0, croaked: false, vec: { x: 0, y: 0 } },
+      vibrationEmitT: 0, damageDealt: 0, crits: 0, parries: 0
+    };
+    el('ah-select').classList.add('ah-hidden');
+    el('ah-result').classList.add('ah-hidden');
+    el('ah-hud').classList.remove('ah-hidden');
+    el('ah-touch').classList.remove('ah-hidden');
+    el('ah-boss-title').textContent = selectedBoss.name;
+    el('ah-player-title').textContent = selectedFrog.name + '「' + selectedFrog.passive + '」';
+    showMsg(selectedBoss.name + 'を狩れ', 2.2);
+    updateHUD();
+  }
+
+  function showMsg(text, dur) {
+    if (!S) return;
+    S.msg = text; S.msgT = dur || 1.6;
+    el('ah-msg').textContent = text;
+  }
+  function popText(text, crit) {
+    var d = document.createElement('div');
+    d.className = 'ah-pop' + (crit ? ' crit' : '');
+    d.textContent = text;
+    d.style.left = (42 + Math.random() * 16) + '%';
+    d.style.top = '34%';
+    el('ah-root').appendChild(d);
+    setTimeout(function () { d.remove(); }, 900);
+  }
+
+  function bindTouch() {
+    var layer = el('ah-touch');
+    layer.addEventListener('pointerdown', function (e) {
+      if (!S || S.mode !== 'hunt') return;
+      e.preventDefault();
+      layer.setPointerCapture(e.pointerId);
+      var inp = S.input;
+      inp.down = true; inp.id = e.pointerId;
+      inp.sx = inp.x = e.clientX; inp.sy = inp.y = e.clientY;
+      inp.startT = performance.now(); inp.maxDist = 0; inp.croaked = false;
+      inp.vec.x = 0; inp.vec.y = 0;
+      var stick = el('ah-stick');
+      stick.style.display = 'block';
+      stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px';
+      el('ah-knob').style.transform = 'translate(-50%,-50%)';
+    });
+    layer.addEventListener('pointermove', function (e) {
+      if (!S || S.mode !== 'hunt' || !S.input.down || e.pointerId !== S.input.id) return;
+      e.preventDefault();
+      var inp = S.input;
+      inp.x = e.clientX; inp.y = e.clientY;
+      var dx = inp.x - inp.sx, dy = inp.y - inp.sy;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      inp.maxDist = Math.max(inp.maxDist, d);
+      var cap = 52;
+      var mag = Math.min(d, cap);
+      var nx = d > 0 ? dx / d : 0, ny = d > 0 ? dy / d : 0;
+      inp.vec.x = nx * (mag / cap);
+      inp.vec.y = ny * (mag / cap);
+      el('ah-knob').style.transform = 'translate(calc(-50% + ' + (nx * mag * .62) + 'px), calc(-50% + ' + (ny * mag * .62) + 'px))';
+    });
+    function endPointer(e) {
+      if (!S || S.mode !== 'hunt' || !S.input.down || e.pointerId !== S.input.id) return;
+      e.preventDefault();
+      var inp = S.input;
+      var dur = performance.now() - inp.startT;
+      var dx = inp.x - inp.sx, dy = inp.y - inp.sy;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      inp.down = false; inp.vec.x = 0; inp.vec.y = 0;
+      el('ah-stick').style.display = 'none';
+      if (inp.croaked) return;
+      if (dur < 280 && inp.maxDist < 20) {
+        playerAttack();
+      } else if (dur < 340 && d > 48) {
+        playerJump(dx / d, dy / d);
+      }
+    }
+    layer.addEventListener('pointerup', endPointer);
+    layer.addEventListener('pointercancel', endPointer);
+  }
+
+  function towardBoss() {
+    var v = new THREE.Vector3().subVectors(S.boss.pos, S.player.pos);
+    v.y = 0;
+    if (v.lengthSq() < .001) v.set(0, 0, -1);
+    return v.normalize();
+  }
+  function playerJump(screenX, screenY) {
+    var p = S.player;
+    if (p.jumpT >= 0 || S.mode !== 'hunt') return;
+    var toward = towardBoss();
+    var right = new THREE.Vector3(-toward.z, 0, toward.x);
+    var dir = new THREE.Vector3()
+      .addScaledVector(toward, -screenY)
+      .addScaledVector(right, screenX);
+    if (dir.lengthSq() < .01) dir.copy(toward);
+    dir.normalize();
+    p.jumpFrom.copy(p.pos);
+    p.jumpTo.copy(p.pos).addScaledVector(dir, selectedFrog.jump);
+    clampArena(p.jumpTo);
+    p.jumpT = 0;
+    p.jumpDur = selectedFrog.air;
+    p.iframe = Math.max(p.iframe, selectedFrog.iframe);
+    p.stealth = false; p.stillT = 0;
+    beep(320, .14, 'sine', .05, 620);
+  }
+  function clampArena(v) {
+    var d = Math.sqrt(v.x * v.x + v.z * v.z);
+    if (d > 16.5) { v.x *= 16.5 / d; v.z *= 16.5 / d; }
+  }
+
+  function isSeenByBoss() {
+    var p = S.player, b = S.boss;
+    var d = dist2D(p.pos, b.pos);
+    if (selectedBoss.id === 'snake') {
+      var heatRange = p.muddy > 0 ? 2.0 : 5.2;
+      if (d < heatRange && p.jumpT < 0) return true;
+    }
+    var range = selectedBoss.vision * (p.muddy > 0 ? .62 : 1);
+    if (d > range) return false;
+    if (p.stealth && selectedBoss.id !== 'snake' && d > 2.3) return false;
+    if (selectedBoss.fov >= Math.PI * 2) return d < range * .55;
+    var ang = Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing));
+    return ang < selectedBoss.fov / 2;
+  }
+  function discoverBoss(reason) {
+    var b = S.boss;
+    if (b.state === 'confused') return;
+    if (b.state !== 'discovered') {
+      b.state = 'discovered'; b.stateT = 0;
+      showMsg('発見された！', 1.2);
+      beep(selectedBoss.id === 'crow' ? 1500 : selectedBoss.id === 'cat' ? 880 : 240, .28, 'sawtooth', .07, 180);
+    }
+    b.lastKnown.copy(S.player.pos);
+    b.alertT = 0;
+  }
+  function alertBoss(directionAngle) {
+    var b = S.boss;
+    if (b.state === 'discovered' || b.state === 'confused') return;
+    b.state = 'alert'; b.stateT = 0; b.alertT = 6;
+    b.facing = directionAngle;
+    b.lastKnown.copy(S.player.pos);
+  }
+
+  function playerAttack() {
+    var p = S.player, b = S.boss;
+    if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0) return;
+
+    // ヒキガエルの毒パリィ：接触の瞬間にタップ
+    if (selectedFrog.id === 'hiki' && b.attack && !b.attack.done) {
+      var untilHit = b.attack.hitAt - S.time;
+      if (untilHit <= .18 && untilHit >= -.05 && dist2D(p.pos, b.pos) < 4.6) {
+        p.parryUntil = S.time + .3;
+        p.parryT = .45;
+        p.attackCd = .35;
+        showMsg('毒パリィの構え！', .8);
+        return;
+      }
+    }
+
+    var d = dist2D(p.pos, b.pos);
+    var biteRange = selectedBoss.radius + 1.25;
+    var isBite = d <= biteRange;
+    var tongueRange = 6.6;
+    p.attackCd = isBite ? .27 : .46;
+    p.stealth = false; p.stillT = 0;
+
+    if (isBite) {
+      p.biteT = .22;
+      damageBoss(selectedFrog.bite, '噛みつき');
+      beep(180, .12, 'square', .08, 90);
+    } else {
+      p.tongueT = .3;
+      p.tongueLen = Math.min(d, tongueRange);
+      beep(900, .1, 'sine', .05, 300);
+      if (d <= tongueRange) {
+        damageBoss(selectedFrog.tongue, '舌');
+      } else {
+        showMsg('舌が届かない', .7);
+        // 空振りでも振動と物音は立つ
+        emitVibration(p.pos, 1);
+        if (selectedBoss.id === 'cat' && d < 9) alertBoss(angleTo(b.pos, p.pos));
+      }
+    }
+  }
+
+  function damageBoss(base, label) {
+    var p = S.player, b = S.boss;
+    var seen = isSeenByBoss();
+    var crit = b.state !== 'discovered' && !seen;
+    var dmg = base;
+    if (crit) {
+      dmg = Math.round(base * (label === '噛みつき' ? 2.5 : 3));
+      S.crits++;
+      b.critChain = b.critWindow > 0 ? b.critChain + 1 : 1;
+      b.critWindow = 8;
+      popText('CRITICAL ' + dmg, true);
+      beep(1250, .18, 'triangle', .11, 1900);
+    } else {
+      popText(label + ' ' + dmg, false);
+      beep(420, .1, 'triangle', .07, 240);
+    }
+    b.hp = Math.max(0, b.hp - dmg);
+    S.damageDealt += dmg;
+    b.flash = .16;
+
+    if (b.hp <= 0) { finishHunt(true, false); return; }
+
+    if (crit && b.critChain >= 3) {
+      b.state = 'confused'; b.confusedT = 6; b.stateT = 0;
+      b.critChain = 0; b.critWindow = 0; b.attack = null; b.attackCd = .5;
+      showMsg(selectedBoss.name + 'は混乱した！', 1.8);
+      beep(300, .5, 'sawtooth', .09, 900);
+    } else if (crit) {
+      alertBoss(angleTo(b.pos, p.pos));
+      showMsg('警戒された（クリティカル ' + b.critChain + '/3）', 1.2);
+    } else if (b.state !== 'confused') {
+      // 正面から殴れば当然見つかる
+      if (seen || dist2D(p.pos, b.pos) < 3.2) discoverBoss('damage');
+      else alertBoss(angleTo(b.pos, p.pos));
+    }
+    updateHUD();
+  }
+
+  function damagePlayer(dmg, fromPos, label) {
+    var p = S.player, b = S.boss;
+    if (S.mode !== 'hunt') return;
+    if (p.iframe > 0) {
+      showMsg('躱した！', .8);
+      return;
+    }
+    if (selectedFrog.id === 'hiki' && S.time <= p.parryUntil) {
+      p.parryUntil = -1;
+      S.parries++;
+      var counter = 20;
+      b.hp = Math.max(0, b.hp - counter);
+      S.damageDealt += counter;
+      b.flash = .2;
+      popText('毒パリィ ' + counter, true);
+      showMsg('膨らんで毒で反撃！', 1.2);
+      beep(520, .25, 'triangle', .12, 980);
+      if (b.hp <= 0) finishHunt(true, false);
+      updateHUD();
+      return;
+    }
+    p.hp = Math.max(0, p.hp - dmg);
+    popText('-' + dmg, false);
+    showMsg(label || '攻撃を受けた！', 1);
+    beep(140, .25, 'sawtooth', .11, 70);
+    if (selectedFrog.id !== 'ushi') {
+      var dir = new THREE.Vector3().subVectors(p.pos, fromPos); dir.y = 0;
+      if (dir.lengthSq() < .01) dir.set(0, 0, 1);
+      dir.normalize();
+      p.knock.copy(dir).multiplyScalar(5.2);
+    } else {
+      showMsg('スーパーアーマーで耐えた！', 1);
+    }
+    p.stealth = false; p.stillT = 0;
+    if (p.hp <= 0) finishHunt(false, false);
+    updateHUD();
+  }
+
+  function emitVibration(pos, strength) {
+    var b = S.boss;
+    b.vibration = pos.clone();
+    b.vibrationT = 3.5;
+    if (selectedBoss.id === 'snake' && b.state === 'unaware') {
+      b.state = 'alert'; b.stateT = 0; b.alertT = 6;
+    }
+  }
+
+  function croak() {
+    var p = S.player, b = S.boss;
+    p.croakT = .7;
+    p.stealth = false; p.stillT = 0;
+    croakSound(selectedFrog.pitch);
+    showMsg(selectedFrog.name + '「' + (selectedFrog.id === 'ushi' ? 'ウオー、ウオー' : selectedFrog.id === 'ama' ? 'ケケケッ' : 'ゲコッ') + '」', 1.3);
+    if (selectedBoss.id === 'crow' || selectedBoss.id === 'cat') {
+      discoverBoss('croak');
+    } else if (selectedBoss.id === 'snake') {
+      if (selectedFrog.pitch <= 450) {
+        discoverBoss('low croak');
+      } else {
+        showMsg('ヘビは高い声に反応しない', 1.3);
+      }
+    }
+  }
+
+  function startBossAttack(type, telegraph, damage, radius, targetPos, label) {
+    var b = S.boss;
+    b.attack = {
+      type: type, startAt: S.time, hitAt: S.time + telegraph,
+      damage: damage, radius: radius, target: targetPos.clone(),
+      label: label, done: false, from: b.pos.clone()
+    };
+    if (label) showMsg(label, Math.max(.7, telegraph));
+  }
+  function resolveBossAttack() {
+    var b = S.boss, p = S.player, atk = b.attack;
+    if (!atk || atk.done) return;
+    atk.done = true;
+    var d = dist2D(p.pos, atk.target);
+    var directD = dist2D(p.pos, b.pos);
+    var hit = d <= atk.radius || (atk.type === 'peck' && directD < 2.5) ||
+      (atk.type === 'swipe' && directD < 3.1) || (atk.type === 'bite' && directD < 3.4);
+    if (hit) {
+      damagePlayer(atk.damage, atk.from, atk.label ? atk.label.replace('！', 'を受けた！') : '攻撃を受けた！');
+      if (selectedBoss.id === 'snake' && atk.type === 'bite' && p.hp > 0 && p.iframe <= 0) {
+        p.slow = 2.2;
+        showMsg('毒で動きが鈍った', 1.1);
+      }
+    } else if (atk.type === 'dive') {
+      b.pos.copy(atk.target);
+      b.stuckT = 1.7;
+      showMsg('くちばしが地面に刺さった！今だ', 1.4);
+    } else if (atk.type === 'pounce') {
+      b.pos.copy(atk.target);
+      b.attackCd = Math.max(b.attackCd, .85);
+      showMsg('飛びかかりを躱した！死角へ', 1.2);
+    }
+    b.attack = null;
+  }
+
+  function moveBossToward(target, speed, dt) {
+    var b = S.boss;
+    var dir = new THREE.Vector3().subVectors(target, b.pos); dir.y = 0;
+    var d = dir.length();
+    if (d < .05) return 0;
+    dir.normalize();
+    b.pos.addScaledVector(dir, Math.min(d, speed * dt));
+    clampArena(b.pos);
+    return d;
+  }
+
+  function updateDetection(dt) {
+    var p = S.player, b = S.boss;
+    var d = dist2D(p.pos, b.pos);
+    if (b.critWindow > 0) {
+      b.critWindow -= dt;
+      if (b.critWindow <= 0) b.critChain = 0;
+    }
+    if (b.vibrationT > 0) b.vibrationT -= dt;
+
+    if (b.state === 'confused') {
+      b.confusedT -= dt;
+      if (b.confusedT <= 0) {
+        b.state = 'alert'; b.alertT = 5; b.stateT = 0;
+        showMsg(selectedBoss.name + 'の混乱が解けた', 1.1);
+      }
+      return;
+    }
+
+    var seen = isSeenByBoss();
+    var heard = selectedBoss.id === 'cat' && p.moving && p.jumpT < 0 && d < 8.5 && !p.stealth;
+    if (seen || heard) {
+      discoverBoss(heard ? 'sound' : 'sight');
+      return;
+    }
+
+    if (b.state === 'discovered') {
+      // アマガエルが視界外でステルスになると見失う
+      if (selectedFrog.id === 'ama' && p.stealth) {
+        b.state = 'alert'; b.alertT = 6; b.stateT = 0;
+        showMsg('見失った。警戒している', 1.3);
+      } else {
+        b.alertT += dt;
+        if (b.alertT > 5 && d > selectedBoss.vision) {
+          b.state = 'alert'; b.alertT = 5; b.stateT = 0;
+        }
+      }
+    } else if (b.state === 'alert') {
+      b.alertT -= dt;
+      if (b.alertT <= 0) {
+        b.state = 'unaware'; b.stateT = 0;
+        showMsg(selectedBoss.name + 'は落ち着いた', 1);
+      }
+    }
+  }
+
+  function updateBoss(dt) {
+    var p = S.player, b = S.boss;
+    b.stateT += dt;
+    b.attackCd -= dt;
+    if (b.flash > 0) b.flash -= dt;
+    if (b.attack && S.time >= b.attack.hitAt) resolveBossAttack();
+    if (S.mode !== 'hunt') return;
+
+    var d = dist2D(p.pos, b.pos);
+    var toPlayer = angleTo(b.pos, p.pos);
+
+    if (b.state === 'confused') {
+      b.facing += dt * 2.4;
+      if (b.attackCd <= 0 && !b.attack) {
+        var a = Math.random() * Math.PI * 2;
+        var target = b.pos.clone().add(new THREE.Vector3(Math.sin(a) * 3, 0, Math.cos(a) * 3));
+        startBossAttack('confused', .45, selectedBoss.id === 'cat' ? 24 : selectedBoss.id === 'snake' ? 18 : 13, 1.7, target, '闇雲に攻撃している！');
+        b.attackCd = 1.15;
+      }
+      return;
+    }
+
+    if (b.state === 'unaware') {
+      if (selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0) {
+        b.facing = turnToward(b.facing, angleTo(b.pos, b.vibration), dt * 2.2);
+        moveBossToward(b.vibration, 1.55, dt);
+      } else if (selectedBoss.id === 'crow') {
+        b.facing += Math.sin(S.time * .7 + b.animSeed) * dt * .35;
+      } else if (selectedBoss.id === 'cat') {
+        b.facing += Math.sin(S.time * .45 + b.animSeed) * dt * .22;
+      }
+      return;
+    }
+
+    if (b.state === 'alert') {
+      var searchTarget = selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0 ? b.vibration : b.lastKnown;
+      b.facing = turnToward(b.facing, angleTo(b.pos, searchTarget), dt * (selectedBoss.id === 'cat' ? 1.7 : 2.4));
+      if (selectedBoss.id === 'snake') moveBossToward(searchTarget, 1.8, dt);
+      else if (dist2D(b.pos, searchTarget) > 2.2) moveBossToward(searchTarget, selectedBoss.id === 'cat' ? 1.5 : 1.1, dt);
+      return;
+    }
+
+    // 発見状態
+    b.lastKnown.copy(p.pos);
+    var turnSpeed = selectedBoss.id === 'cat' ? 2.0 : selectedBoss.id === 'snake' ? 2.7 : 3.2;
+    if (!b.attack || b.attack.type === 'peck' || b.attack.type === 'swipe') {
+      b.facing = turnToward(b.facing, toPlayer, dt * turnSpeed);
+    }
+    if (b.attack || b.attackCd > 0) {
+      if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') updateCrowFlight(dt);
+      return;
+    }
+    if (b.stuckT > 0) { b.stuckT -= dt; return; }
+
+    if (selectedBoss.id === 'crow') updateCrow(dt, d);
+    else if (selectedBoss.id === 'snake') updateSnake(dt, d);
+    else updateCat(dt, d);
+  }
+
+  function updateCrow(dt, d) {
+    var p = S.player, b = S.boss;
+    var enraged = b.hp <= b.maxHp / 2;
+    if (enraged && b.flyPhase === 'ground' && d > 3.2) {
+      b.flyPhase = 'fly'; b.flyT = 0;
+      showMsg('カラスが飛び立った！', 1.3);
+      beep(1600, .35, 'sawtooth', .07, 700);
+      return;
+    }
+    if (b.flyPhase === 'fly') { updateCrowFlight(dt); return; }
+    if (d > 2.35) {
+      moveBossToward(p.pos, 3.1, dt);
+    } else {
+      startBossAttack('peck', .48, 14, 1.55, p.pos, 'つつきが来る！');
+      b.attackCd = 1.25;
+    }
+  }
+  function updateCrowFlight(dt) {
+    var p = S.player, b = S.boss;
+    b.flyT += dt;
+    var center = p.pos;
+    var a = S.time * 1.15 + b.animSeed;
+    var target = new THREE.Vector3(center.x + Math.cos(a) * 6.5, 0, center.z + Math.sin(a) * 6.5);
+    moveBossToward(target, 5.2, dt);
+    b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * 3.4);
+    if (b.flyT > 2.4 && !b.attack) {
+      startBossAttack('dive', .72, 22, 1.9, p.pos, '急降下！横へ跳べ');
+      b.attackCd = 2.6;
+      b.flyPhase = 'ground';
+      b.flyT = 0;
+    }
+  }
+  function updateSnake(dt, d) {
+    var p = S.player, b = S.boss;
+    if (d > 3.1) {
+      moveBossToward(p.pos, 2.65, dt);
+    } else {
+      startBossAttack('bite', .58, 20, 1.8, p.pos, '首を持ち上げた！噛みつく');
+      b.attackCd = 1.7;
+    }
+  }
+  function updateCat(dt, d) {
+    var p = S.player, b = S.boss;
+    if (d <= 2.9) {
+      startBossAttack('swipe', .42, 24, 1.9, p.pos, '爪薙ぎ払い！');
+      b.attackCd = 1.35;
+    } else if (d >= 4.2 && d <= 9.5) {
+      startBossAttack('pounce', .68, 34, 2.15, p.pos, '低く構えた。飛びかかる！');
+      b.attackCd = 2.2;
+    } else {
+      moveBossToward(p.pos, 4.35, dt);
+    }
+  }
+
+  function updatePlayer(dt) {
+    var p = S.player, inp = S.input;
+    p.attackCd -= dt;
+    if (p.iframe > 0) p.iframe -= dt;
+    if (p.tongueT > 0) p.tongueT -= dt;
+    if (p.biteT > 0) p.biteT -= dt;
+    if (p.parryT > 0) p.parryT -= dt;
+    if (p.croakT > 0) p.croakT -= dt;
+    if (p.muddy > 0) p.muddy -= dt;
+    if (p.slow > 0) p.slow -= dt;
+
+    // 長押しで鳴き声
+    if (inp.down && !inp.croaked && inp.maxDist < 20 && performance.now() - inp.startT > 560) {
+      inp.croaked = true;
+      croak();
+    }
+
+    var inputMag = Math.sqrt(inp.vec.x * inp.vec.x + inp.vec.y * inp.vec.y);
+    p.moving = false;
+    if (p.jumpT >= 0) {
+      p.jumpT += dt;
+      var t = clamp(p.jumpT / p.jumpDur, 0, 1);
+      p.pos.lerpVectors(p.jumpFrom, p.jumpTo, t);
+      if (t >= 1) {
+        p.jumpT = -1;
+        emitVibration(p.pos, 2);
+        beep(150, .1, 'sine', .05, 80);
+      }
+    } else if (inputMag > .12) {
+      var toward = towardBoss();
+      var right = new THREE.Vector3(-toward.z, 0, toward.x);
+      var move = new THREE.Vector3()
+        .addScaledVector(toward, -inp.vec.y)
+        .addScaledVector(right, inp.vec.x);
+      if (move.lengthSq() > 1) move.normalize();
+      var speed = selectedFrog.speed * (p.slow > 0 ? .55 : 1);
+      p.pos.addScaledVector(move, speed * dt);
+      clampArena(p.pos);
+      p.moving = true;
+      p.stillT = 0; p.stealth = false;
+      S.vibrationEmitT -= dt;
+      if (S.vibrationEmitT <= 0) {
+        emitVibration(p.pos, 1);
+        S.vibrationEmitT = .45;
+      }
+    } else {
+      p.stillT += dt;
+      if (selectedFrog.id === 'ama' && p.stillT > .35) p.stealth = true;
+    }
+
+    if (p.knock.lengthSq() > .01) {
+      p.pos.addScaledVector(p.knock, dt);
+      clampArena(p.pos);
+      p.knock.multiplyScalar(Math.pow(.0015, dt));
+    }
+
+    // ボスとのめり込み防止
+    var d = dist2D(p.pos, S.boss.pos);
+    var minD = selectedBoss.radius + .55;
+    if (d < minD && d > .001) {
+      var away = new THREE.Vector3().subVectors(p.pos, S.boss.pos); away.y = 0; away.normalize();
+      p.pos.copy(S.boss.pos).addScaledVector(away, minD);
+      clampArena(p.pos);
+    }
+
+    // 泥水
+    var inMud = false;
+    env.userData.mudPuddles.forEach(function (m) {
+      var dx = p.pos.x - m.x, dz = p.pos.z - m.z;
+      if (dx * dx + dz * dz < m.r * m.r) inMud = true;
+    });
+    if (inMud && p.jumpT < 0) {
+      if (p.muddy <= 0) showMsg('泥水で体温を誤魔化した', 1.1);
+      p.muddy = 6;
+    }
+  }
+
+  function animateEntities(dt) {
+    var t = S ? S.time : performance.now() / 1000;
+    if (!playerMesh || !bossMesh) {
+      if (playerMesh) playerMesh.position.y = Math.abs(Math.sin(t * 2.2)) * .06;
+      return;
+    }
+    if (!S || S.mode !== 'hunt') {
+      playerMesh.rotation.y = .5 + Math.sin(t * 1.4) * .12;
+      bossMesh.rotation.y = Math.PI + .35 + Math.sin(t * .9) * .1;
+      animateBossModel(t, dt, true);
+      return;
+    }
+    var p = S.player, b = S.boss;
+
+    // プレイヤー
+    var jumpH = 0;
+    if (p.jumpT >= 0) {
+      var jt = clamp(p.jumpT / p.jumpDur, 0, 1);
+      jumpH = Math.sin(jt * Math.PI) * (selectedFrog.id === 'tono' ? 1.7 : 1.05);
+    }
+    var bob = p.moving ? Math.abs(Math.sin(t * 11)) * .12 : Math.sin(t * 2.4) * .035;
+    playerMesh.position.set(p.pos.x, jumpH + bob, p.pos.z);
+    playerMesh.rotation.y = angleTo(p.pos, b.pos);
+    var squash = p.parryT > 0 ? 1.38 : p.biteT > 0 ? 1.12 : 1;
+    var baseScale = selectedFrog.id === 'ama' ? .72 : selectedFrog.id === 'tono' ? .92 : selectedFrog.id === 'hiki' ? 1.08 : 1.34;
+    playerMesh.scale.set(baseScale * squash, baseScale / Math.sqrt(squash), baseScale * squash);
+    playerMesh.traverse(function (o) {
+      if (o.isMesh && o.material) {
+        if (o.userData.ahBaseTransparent === undefined) o.userData.ahBaseTransparent = o.material.transparent;
+        if (!o.userData.ahBaseTransparent) {
+          o.material.transparent = p.stealth || p.muddy > 0;
+          o.material.opacity = p.stealth ? .38 : p.muddy > 0 ? .82 : 1;
+          o.material.needsUpdate = true;
+        }
+      }
+    });
+    var throat = playerMesh.userData.throat;
+    if (throat) {
+      var ts = p.croakT > 0 ? 1.25 : .35;
+      throat.scale.set(ts, ts * .75, ts * .8);
+    }
+    var tongue = playerMesh.userData.tongue, tip = playerMesh.userData.tongueTip;
+    if (tongue && tip) {
+      var show = p.tongueT > 0;
+      tongue.visible = tip.visible = show;
+      if (show) {
+        var len = Math.max(.4, p.tongueLen / baseScale);
+        tongue.scale.set(1, len, 1);
+        tongue.rotation.x = Math.PI / 2;
+        tongue.position.set(0, .66, .9 + len / 2);
+        tip.position.set(0, .66, .9 + len);
+      }
+    }
+
+    // ボス
+    var bossY = 0;
+    if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') bossY = 3.4 + Math.sin(t * 3) * .25;
+    if (b.attack && b.attack.type === 'dive') {
+      var dp = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
+      bossY = 3.4 * (1 - dp);
+      bossMesh.position.lerpVectors(b.attack.from, b.attack.target, dp);
+      bossMesh.position.y = bossY;
+    } else if (b.attack && b.attack.type === 'pounce') {
+      var pp = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
+      if (pp > .45) {
+        var lp = (pp - .45) / .55;
+        bossMesh.position.lerpVectors(b.attack.from, b.attack.target, lp);
+        bossMesh.position.y = Math.sin(lp * Math.PI) * 1.5;
+        if (lp >= 1) b.pos.copy(b.attack.target);
+      } else {
+        bossMesh.position.set(b.pos.x, -.18 * pp, b.pos.z);
+      }
+    } else {
+      bossMesh.position.set(b.pos.x, bossY, b.pos.z);
+    }
+    bossMesh.rotation.y = b.facing;
+    if (b.flash > 0) bossMesh.position.y += Math.sin(t * 70) * .035;
+    animateBossModel(t, dt, false);
+
+    // カメラ：常にボス側を向く。操作なし
+    var toward = towardBoss();
+    var desired = p.pos.clone().addScaledVector(toward, -7.6);
+    desired.y = 5.4;
+    camera.position.lerp(desired, 1 - Math.pow(.001, dt));
+    var look = b.pos.clone(); look.y = selectedBoss.id === 'cat' ? 1.35 : 1.0;
+    look.lerp(p.pos, .22);
+    camera.lookAt(look);
+  }
+
+  function animateBossModel(t, dt, preview) {
+    if (!bossMesh) return;
+    var u = bossMesh.userData;
+    var state = preview ? 'unaware' : S.boss.state;
+    if (selectedBoss.id === 'crow' && u.wingL) {
+      var flying = !preview && S.boss.flyPhase === 'fly';
+      var anting = state === 'unaware';
+      var flap = flying ? Math.sin(t * 13) * .85 : anting ? .55 + Math.sin(t * 2.2) * .12 : Math.sin(t * 3) * .08;
+      u.wingL.rotation.z = .18 + flap;
+      u.wingR.rotation.z = -.18 - flap;
+      if (u.head) u.head.position.y = anting ? 1.25 + Math.abs(Math.sin(t * 5)) * .18 : 1.62;
+      if (u.lowerBeak) u.lowerBeak.rotation.x = Math.PI / 2.05 + (state === 'discovered' ? Math.abs(Math.sin(t * 7)) * .22 : 0);
+    }
+    if (selectedBoss.id === 'snake' && u.segments) {
+      var speed = state === 'discovered' ? 7 : state === 'alert' ? 4.5 : 1.6;
+      u.segments.forEach(function (seg, i) {
+        seg.position.x = Math.sin(t * speed - i * .55) * .16 * (i / u.segments.length);
+        seg.position.y = Math.max(.12, .24 - i * .004) + Math.sin(t * speed - i * .55) * .025;
+      });
+      if (u.head) {
+        var raise = !preview && S.boss.attack && S.boss.attack.type === 'bite' ? .55 : state === 'discovered' ? .28 : .08;
+        u.head.position.y = raise + Math.sin(t * 2.4) * .04;
+        u.head.rotation.x = -raise * .35;
+      }
+      if (u.tongue) u.tongue.visible = Math.sin(t * 2.7) > .35;
+      if (u.jaw) u.jaw.position.y = state === 'discovered' ? .02 : .1;
+    }
+    if (selectedBoss.id === 'cat' && u.legs) {
+      var moving = state === 'discovered' || state === 'alert';
+      u.legs.forEach(function (leg, i) {
+        leg.rotation.x = moving ? Math.sin(t * 9 + (i % 2) * Math.PI + Math.floor(i / 2) * .6) * .42 : 0;
+      });
+      if (u.tailSegs) {
+        u.tailSegs.forEach(function (seg, i) {
+          seg.position.x = Math.sin(t * (state === 'discovered' ? 5.2 : 2.2) - i * .55) * .09 * i;
+        });
+      }
+      if (u.head) u.head.rotation.z = state === 'unaware' ? Math.sin(t * 1.8) * .12 : 0;
+    }
+  }
+
+  function updateHUD() {
+    if (!S) return;
+    el('ah-bossfill').style.width = (S.boss.hp / S.boss.maxHp * 100) + '%';
+    el('ah-playerfill').style.width = (S.player.hp / S.player.maxHp * 100) + '%';
+    el('ah-timer').textContent = fmtTime(S.time);
+    var stateText = { unaware: '未発見', alert: '警戒', discovered: '発見', confused: '混乱' }[S.boss.state];
+    el('ah-state').textContent = stateText + (S.player.stealth ? ' ／ ステルス' : '') + (S.player.muddy > 0 ? ' ／ 泥まみれ' : '');
+    var prompt = '';
+    if (S.boss.state === 'unaware') prompt = '気付かれていない。今の攻撃はクリティカル';
+    else if (S.boss.state === 'alert') prompt = '警戒中。視界の外から狙え';
+    else if (S.boss.state === 'confused') prompt = '混乱中。流れ弾に注意';
+    else if (selectedBoss.id === 'cat') prompt = '飛びかかりを躱して死角へ';
+    else if (selectedBoss.id === 'snake') prompt = '泥水で熱を誤魔化せる';
+    else prompt = '急降下は横ジャンプで躱せ';
+    el('ah-prompt').textContent = prompt;
+  }
+
+  function finishHunt(won, quit) {
+    if (!S || S.mode !== 'hunt') return;
+    S.mode = 'result';
+    el('ah-touch').classList.add('ah-hidden');
+    el('ah-stick').style.display = 'none';
+    var score;
+    if (won) {
+      var timeBonus = Math.max(0, 1200 - Math.floor(S.time) * 4);
+      var hpBonus = Math.floor(S.player.hp) * 8;
+      score = Math.floor((selectedBoss.base + timeBonus + hpBonus) * selectedFrog.mult);
+    } else {
+      score = Math.floor(S.damageDealt * selectedFrog.mult);
+    }
+    reportScore(score);
+    el('ah-result-title').textContent = won ? '討伐完了' : quit ? '狩猟中断' : '力尽きた';
+    el('ah-result-score').textContent = 'SCORE ' + score;
+    el('ah-result-detail').innerHTML =
+      selectedFrog.name + ' vs ' + selectedBoss.name + '<br>' +
+      'タイム ' + fmtTime(S.time) + ' ／ 残り体力 ' + Math.ceil(S.player.hp) + '<br>' +
+      'クリティカル ' + S.crits + '回' + (selectedFrog.id === 'hiki' ? ' ／ 毒パリィ ' + S.parries + '回' : '');
+    el('ah-result').classList.remove('ah-hidden');
+    beep(won ? 660 : 220, .5, 'triangle', .12, won ? 1320 : 110);
+  }
+
+  function tick() {
+    var dt = Math.min(clock.getDelta(), .05);
+    if (S && S.mode === 'hunt') {
+      S.time += dt;
+      if (S.msgT > 0) {
+        S.msgT -= dt;
+        if (S.msgT <= 0) el('ah-msg').textContent = '';
+      }
+      updatePlayer(dt);
+      updateDetection(dt);
+      updateBoss(dt);
+      updateHUD();
+    }
+    animateEntities(dt);
+    renderer.render(scene, camera);
+  }
+
+  window.startGame = function () {
+    buildUI();
+    initScene();
+    S = { mode: 'select', time: 0 };
+    previewSelection();
+    // 動作確認用（画面には出さない）
+    window.__AH_DEBUG__ = {
+      state: function () { return S; },
+      start: startHunt,
+      select: function (frogId, bossId) {
+        selectedFrog = FROGS.filter(function (f) { return f.id === frogId; })[0] || selectedFrog;
+        selectedBoss = BOSSES.filter(function (b) { return b.id === bossId; })[0] || selectedBoss;
+        previewSelection();
+      }
+    };
+  };
+})();
