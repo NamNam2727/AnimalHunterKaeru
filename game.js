@@ -630,18 +630,22 @@
     var directD = dist2D(p.pos, b.pos);
     var hit = d <= atk.radius || (atk.type === 'peck' && directD < 2.5) ||
       (atk.type === 'swipe' && directD < 3.1) || (atk.type === 'bite' && directD < 3.4);
+    if (atk.type === 'pounce' || atk.type === 'dive') {
+      // 飛びかかった体は、着地点にそのまま残る。元の位置へ戻らない
+      b.pos.copy(atk.target);
+      clampArena(b.pos);
+    }
     if (hit) {
       damagePlayer(atk.damage, atk.from, atk.label ? atk.label.replace('！', 'を受けた！') : '攻撃を受けた！');
+      if (atk.type === 'pounce') b.attackCd = Math.max(b.attackCd, .85);
       if (selectedBoss.id === 'snake' && atk.type === 'bite' && p.hp > 0 && p.iframe <= 0) {
         p.slow = 2.2;
         showMsg('毒で動きが鈍った', 1.1);
       }
     } else if (atk.type === 'dive') {
-      b.pos.copy(atk.target);
       b.stuckT = 1.7;
       showMsg('くちばしが地面に刺さった！今だ', 1.4);
     } else if (atk.type === 'pounce') {
-      b.pos.copy(atk.target);
       b.attackCd = Math.max(b.attackCd, .85);
       showMsg('飛びかかりを躱した！死角へ', 1.2);
     }
@@ -1120,15 +1124,23 @@
       var strike = biteAtk && biteP > .72 ? (biteP - .72) / .28 : 0;
       var waveSpeed = state === 'discovered' ? 8.5 : state === 'alert' ? 5.2 : 2.2;
       var waveAmp = state === 'unaware' ? .34 : .46;
+      // 体は頭を軸に回さない。頭の向きから一節ずつ遅れて曲がる曲線として組み立てる。
+      // 振り返る時は前半身が先に新しい向きへ曲がり、後半身は元の場所に残ってからついてくる。
+      var curveX = 0, curveZ = 0;
       u.segments.forEach(function (seg, i) {
         var frac = i / (u.segments.length - 1);
         var phase = t * waveSpeed - i * .62;
-        // 頭から尾へ伝わる大きな蛇行。棒ではなく、体全体がクネクネする
-        var x = Math.sin(phase) * waveAmp * (.25 + frac * .95);
-        var z = -i * .27 + Math.cos(phase) * .05 * frac;
+        if (i > 0) {
+          var bend = clamp(snakeTurn, -3.4, 3.4) * .016 * (i - 1);
+          var phi = Math.PI - bend;
+          curveX += Math.sin(phi) * .27;
+          curveZ += Math.cos(phi) * .27;
+        }
+        // 蛇行は体の曲線に対して横方向へ波打つ
+        var wave = Math.sin(phase) * waveAmp * (.18 + frac * .82);
+        var x = curveX + wave * Math.cos(clamp(snakeTurn, -3.4, 3.4) * .016 * i);
+        var z = curveZ + wave * Math.sin(clamp(snakeTurn, -3.4, 3.4) * .016 * i) * .35;
         var y = Math.max(.11, .24 - i * .004);
-        // 急旋回では体が曲がり、尾側が遅れてついてくる
-        x -= clamp(snakeTurn, -3.4, 3.4) * .3 * frac * frac;
         if (coil > 0 && i < 13) {
           var front = 1 - i / 13;
           // 前半身をS字に持ち上げる
@@ -1137,9 +1149,9 @@
           z += front * .55 * strike - front * .28 * coil * (1 - strike);
         }
         seg.position.set(x, y, z);
-        seg.rotation.y = Math.cos(phase) * .62 * (.3 + frac)
-          + (coil > 0 && i < 13 ? Math.cos(i * .72) * .45 * coil : 0)
-          - clamp(snakeTurn, -3.4, 3.4) * .12 * frac;
+        seg.rotation.y = -clamp(snakeTurn, -3.4, 3.4) * .016 * i
+          + Math.cos(phase) * .5 * (.25 + frac)
+          + (coil > 0 && i < 13 ? Math.cos(i * .72) * .45 * coil : 0);
         seg.rotation.z = Math.sin(phase) * .08;
       });
       if (u.head) {
