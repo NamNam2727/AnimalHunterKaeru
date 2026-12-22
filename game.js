@@ -885,7 +885,7 @@
     var hit = d <= atk.radius || (atk.type === 'peck' && directD < 5) ||
       (atk.type === 'swipe' && directD < 6) || (atk.type === 'bite' && directD < 6.4) ||
       (atk.type === 'lunge' && directD < 5);
-    if (atk.type === 'pounce' || atk.type === 'dive' || atk.type === 'lunge') {
+    if (atk.type === 'pounce' || atk.type === 'dive' || atk.type === 'lunge' || atk.type === 'leap') {
       // 飛びかかった体は、着地点にそのまま残る。元の位置へ戻らない
       b.pos.copy(atk.target);
       clampArena(b.pos);
@@ -971,7 +971,6 @@
     var b = S.boss, p = S.player, seq = b.seq;
     seq.t += dt * BOSS_SPEED;
     if (seq.kind === 'talon' || seq.kind === 'catCombo' || seq.kind === 'peck4') {
-      b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * .55);
       if (seq.hits > 0 && seq.t >= seq.nextAt) {
         seq.hits--; seq.nextAt += seq.kind === 'peck4' ? .42 : .34;
         seqHit(seq.kind === 'talon' ? 9 : seq.kind === 'peck4' ? 12 : 11, seq.kind === 'talon' ? 5.4 : seq.kind === 'peck4' ? 5.2 : 6.4);
@@ -1144,11 +1143,17 @@
     // 発見状態
     b.lastKnown.copy(p.pos);
     var turnSpeed = selectedBoss.turn;
-    if (!b.attack || b.attack.type === 'peck' || b.attack.type === 'swipe') {
+    // 攻撃中は向きを固定する。回り込めば攻撃は空を切る
+    if (!b.attack && !b.seq) {
       b.facing = turnToward(b.facing, toPlayer, dt * turnSpeed);
     }
-    if (b.attack || b.attackCd > 0) {
+    if (b.attack) {
       if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') updateCrowFlight(dt);
+      return;
+    }
+    if (b.attackCd > 0) {
+      if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') updateCrowFlight(dt);
+      else positionBoss(dt, d);
       return;
     }
     if (b.seq) return;
@@ -1160,6 +1165,27 @@
     if (selectedBoss.id === 'crow') updateCrow(dt, d);
     else if (selectedBoss.id === 'snake') updateSnake(dt, d);
     else updateCat(dt, d);
+  }
+
+  // 攻撃の合間に、戦いやすい距離へ少しだけ位置を調整する。
+  // ガッツリ引き下がったりはせず、横へずれながらじわっと寄せる
+  function positionBoss(dt, d) {
+    var p = S.player, b = S.boss;
+    if (b.stuckT > 0) return;
+    var desired = selectedBoss.id === 'crow' ? 4.8
+      : selectedBoss.id === 'snake' ? 8.5
+      : (d < 7.5 ? 5.6 : 11.5);
+    var radial = clamp((d - desired) * .55, -1, 1);
+    var toP = new THREE.Vector3().subVectors(p.pos, b.pos); toP.y = 0;
+    if (toP.lengthSq() < .01) return;
+    toP.normalize();
+    var side = new THREE.Vector3(-toP.z, 0, toP.x)
+      .multiplyScalar(Math.sin(S.time * .9 + b.animSeed) * .55);
+    var move = toP.multiplyScalar(radial).add(side);
+    if (move.lengthSq() < .02) return;
+    move.normalize();
+    b.pos.addScaledVector(move, 1.55 * dt);
+    clampArena(b.pos);
   }
 
   function updateCrow(dt, d) {
@@ -1215,7 +1241,14 @@
   }
   function updateCat(dt, d) {
     var p = S.player, b = S.boss;
-    if (d <= 6.2 && Math.random() < .42) {
+    if (d <= 7 && Math.random() < .28) {
+      // カエルを飛び越えて反対側へ回り込む（ダメージなしの移動）
+      var dir = new THREE.Vector3().subVectors(p.pos, b.pos); dir.y = 0; dir.normalize();
+      var target = p.pos.clone().addScaledVector(dir, 7.5);
+      clampArena(target);
+      startBossAttack('leap', .78, 0, -1, target, '');
+      b.attackCd = 1.6;
+    } else if (d <= 6.2 && Math.random() < .42) {
       // 体を引いて両手を上げ、3連撃
       startSeq('catCombo');
       b.attackCd = 2.1;
@@ -1427,12 +1460,12 @@
         // 大きく体を引く溜め
         bossMesh.position.set(b.pos.x, 0, b.pos.z);
       }
-    } else if (b.attack && b.attack.type === 'pounce') {
+    } else if (b.attack && (b.attack.type === 'pounce' || b.attack.type === 'leap')) {
       var pp = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
       if (pp > .45) {
         var lp = (pp - .45) / .55;
         bossMesh.position.lerpVectors(b.attack.from, b.attack.target, lp);
-        bossMesh.position.y = Math.sin(lp * Math.PI) * 2.6;
+        bossMesh.position.y = Math.sin(lp * Math.PI) * (b.attack.type === 'leap' ? 3.8 : 2.6);
         if (lp >= 1) b.pos.copy(b.attack.target);
       } else {
         bossMesh.position.set(b.pos.x, -.18 * pp, b.pos.z);
@@ -1453,7 +1486,7 @@
       bossMesh.rotation.z = clamp(-b.turnVel * .07, -.22, .22);
       bossMesh.rotation.x = Math.sin(t * 15) * .06;
     }
-    if (selectedBoss.id === 'cat' && b.attack && b.attack.type === 'pounce') {
+    if (selectedBoss.id === 'cat' && b.attack && (b.attack.type === 'pounce' || b.attack.type === 'leap')) {
       // 飛びかかり中は左右に傾けない。放物線に合わせて前後の傾きだけ
       var arcP = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
       bossMesh.rotation.z = 0;
@@ -1638,7 +1671,7 @@
     if (selectedBoss.id === 'cat' && u.legs) {
       var catTurn = preview ? 0 : (S.boss.turnVel || 0);
       var pivoting = Math.abs(catTurn) > .35;
-      var pounceAtk = !preview && S.boss.attack && S.boss.attack.type === 'pounce' ? S.boss.attack : null;
+      var pounceAtk = !preview && S.boss.attack && (S.boss.attack.type === 'pounce' || S.boss.attack.type === 'leap') ? S.boss.attack : null;
       var pounceP = pounceAtk ? clamp((S.time - pounceAtk.startAt) / (pounceAtk.hitAt - pounceAtk.startAt), 0, 1) : 0;
       var crouching = pounceAtk && pounceP < .45;
       var swipeAtk = !preview && S.boss.attack && S.boss.attack.type === 'swipe' ? S.boss.attack : null;
