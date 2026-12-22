@@ -638,7 +638,9 @@
     // ヒキガエルの毒パリィ：接触の瞬間にタップ
     if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done) || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo')))) {
       var untilHit = b.attack ? b.attack.hitAt - S.time : b.seq.nextAt - b.seq.t;
-      if (untilHit <= .30 && untilHit >= -.12 && dist2D(p.pos, b.pos) < 5.2) {
+      // 飛びかかり系は、敵の現在位置が遠くても着地点の近くにいればパリィできる
+      var parryNear = dist2D(p.pos, b.pos) < 5.2 || (b.attack && dist2D(p.pos, b.attack.target) < 3.2);
+      if (untilHit <= .30 && untilHit >= -.12 && parryNear) {
         p.parryUntil = S.time + .45;
         p.parryT = .45;
         p.attackCd = .35;
