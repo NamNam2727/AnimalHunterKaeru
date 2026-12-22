@@ -520,7 +520,7 @@
         facing: bossFacing, state: 'unaware', stateT: 0, alertT: 0, confusedT: 0,
         critChain: 0, critWindow: 0, attack: null, attackCd: 1.2, flash: 0,
         lastKnown: new THREE.Vector3(0, 0, 8.5), vibration: null, vibrationT: 0,
-        flyPhase: 'ground', flyT: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10, seq: null, markT: 0, markKind: ''
+        flyPhase: 'ground', flyT: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10, seq: null, markT: 0, markKind: '', enrageT: 0, enrageStage: 0
       },
       input: { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0, startT: 0, maxDist: 0, croaked: false, vec: { x: 0, y: 0 } },
       vibrationEmitT: 0, damageDealt: 0, crits: 0, parries: 0
@@ -702,6 +702,27 @@
     b.searchT = 0;
   }
 
+  function catEnraged() {
+    return selectedBoss.id === 'cat' && S && S.boss.enrageT > 0;
+  }
+  // ネコは体力が半分・4分の1を切ると、行動を中断して怒り状態になる（30秒）
+  function checkCatEnrage() {
+    var b = S.boss;
+    if (selectedBoss.id !== 'cat' || b.hp <= 0) return false;
+    var stage = b.hp <= b.maxHp / 4 ? 2 : b.hp <= b.maxHp / 2 ? 1 : 0;
+    if (stage <= b.enrageStage) return false;
+    b.enrageStage = stage;
+    b.enrageT = 30;
+    b.attack = null; b.seq = null; b.leapPounce = false;
+    if (S.player.grapple) S.player.grapple = null;
+    b.state = 'discovered'; b.stateT = 0; b.confusedT = 0;
+    b.attackCd = .9;
+    b.lastKnown.copy(S.player.pos);
+    showMsg('ネコが怒り状態になった！', 1.8);
+    beep(980, .45, 'sawtooth', .1, 420);
+    return true;
+  }
+
   function playerAttack() {
     var p = S.player, b = S.boss;
     if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0 || p.stun > 0 || p.grapple) return;
@@ -774,6 +795,7 @@
     b.flash = .16;
 
     if (b.hp <= 0) { finishHunt(true, false); return; }
+    if (checkCatEnrage()) { updateHUD(); return; }
 
     if (crit && b.critChain >= 3) {
       b.state = 'confused'; b.confusedT = 6; b.stateT = 0;
@@ -810,6 +832,7 @@
       showMsg('膨らんで毒で反撃！', 1.2);
       beep(520, .25, 'triangle', .12, 980);
       if (b.hp <= 0) finishHunt(true, false);
+      else checkCatEnrage();
       updateHUD();
       return false;
     }
@@ -871,7 +894,7 @@
   function startBossAttack(type, telegraph, damage, radius, targetPos, label) {
     var b = S.boss;
     b.attack = {
-      type: type, startAt: S.time, hitAt: S.time + telegraph / BOSS_SPEED,
+      type: type, startAt: S.time, hitAt: S.time + telegraph / BOSS_SPEED / (catEnraged() ? 1.5 : 1),
       damage: damage, radius: radius, target: targetPos.clone(),
       label: label, done: false, from: b.pos.clone()
     };
@@ -971,6 +994,7 @@
       showMsg('膨らんで毒で反撃！', 1.2);
       endSeq(false);
       if (b.hp <= 0) finishHunt(true, false);
+      else checkCatEnrage();
       updateHUD();
       return;
     }
@@ -978,7 +1002,7 @@
   }
   function updateSeq(dt) {
     var b = S.boss, p = S.player, seq = b.seq;
-    seq.t += dt * BOSS_SPEED;
+    seq.t += dt * BOSS_SPEED * (catEnraged() ? 1.5 : 1);
     if (seq.kind === 'talon' || seq.kind === 'catCombo' || seq.kind === 'peck4') {
       if (seq.hits > 0 && seq.t >= seq.nextAt) {
         seq.hits--; seq.nextAt += seq.kind === 'peck4' ? .42 : .34;
@@ -1009,7 +1033,7 @@
     var d = dir.length();
     if (d < .05) return 0;
     dir.normalize();
-    b.pos.addScaledVector(dir, Math.min(d, speed * 1.4 * BOSS_SPEED * dt));
+    b.pos.addScaledVector(dir, Math.min(d, speed * 1.4 * BOSS_SPEED * (catEnraged() ? 1.5 : 1) * dt));
     clampArena(b.pos);
     return d;
   }
@@ -1104,7 +1128,11 @@
   function updateBoss(dt) {
     var p = S.player, b = S.boss;
     b.stateT += dt;
-    b.attackCd -= dt * BOSS_SPEED;
+    b.attackCd -= dt * BOSS_SPEED * (catEnraged() ? 1.5 : 1);
+    if (b.enrageT > 0) {
+      b.enrageT -= dt;
+      if (b.enrageT <= 0) showMsg('ネコの怒りが収まった', 1.2);
+    }
     if (b.state !== 'discovered' && b.stuckT > 0) b.stuckT = Math.max(0, b.stuckT - dt * BOSS_SPEED);
     if (b.flash > 0) b.flash -= dt;
     if (b.markT > 0) b.markT -= dt;
@@ -1198,7 +1226,7 @@
 
     // 発見状態
     b.lastKnown.copy(p.pos);
-    var turnSpeed = selectedBoss.turn;
+    var turnSpeed = selectedBoss.turn * (catEnraged() ? 1.5 : 1);
     // 攻撃中は向きを固定する。回り込めば攻撃は空を切る
     if (!b.attack && !b.seq) {
       b.facing = turnToward(b.facing, toPlayer, dt * turnSpeed);
@@ -1317,10 +1345,16 @@
   }
   function updateCat(dt, d) {
     var p = S.player, b = S.boss;
+    var aimAt = p.pos;
+    if (catEnraged()) {
+      var perp = new THREE.Vector3(-Math.cos(b.facing), 0, Math.sin(b.facing));
+      aimAt = p.pos.clone().addScaledVector(perp, (Math.random() - .5) * 4.6);
+      clampArena(aimAt);
+    }
     if (b.leapPounce && d >= 7 && d <= 16) {
       // 飛び越えた先で振り向き、飛びかかりの射程から襲いかかる
       b.leapPounce = false;
-      startBossAttack('pounce', .68, 34, 3.6, p.pos, '');
+      startBossAttack('pounce', .68, 34, 3.6, aimAt, '');
       b.attackCd = 2.2;
     } else if (d <= 7 && Math.random() < .28) {
       // カエルを余裕を持って遠めに飛び越え、飛びかかりの射程位置に着地する
@@ -1333,15 +1367,17 @@
     } else if (d <= 5.4 && Math.random() < .42) {
       // 体を引いて両手を上げ、3連撃
       b.leapPounce = false;
+      if (catEnraged()) b.facing += (Math.random() - .5) * .55;
       startSeq('catCombo');
       b.attackCd = 2.1;
     } else if (d <= 4.9) {
       b.leapPounce = false;
-      startBossAttack('swipe', .42, 24, 4.4, p.pos, '');
+      if (catEnraged()) b.facing += (Math.random() - .5) * .55;
+      startBossAttack('swipe', .42, 24, 4.4, aimAt, '');
       b.attackCd = 1.35;
     } else if (d >= 11 && d <= 16) {
       b.leapPounce = false;
-      startBossAttack('pounce', .68, 34, 3.6, p.pos, '');
+      startBossAttack('pounce', .68, 34, 3.6, aimAt, '');
       b.attackCd = 2.2;
     } else {
       // 近距離を好む。届かない距離では攻撃せず、まず詰める
@@ -1613,12 +1649,19 @@
 
     // 認識マークを敵の頭の上に置く。混乱中は💫が頭の上を回り続ける
     var confused = b.state === 'confused';
-    if (confused || b.markT > 0) {
+    var enragedMark = catEnraged();
+    if (enragedMark || confused || b.markT > 0) {
       var headY = (selectedBoss.id === 'cat' ? 2.75 : selectedBoss.id === 'crow' ? 2.45 : 1.9) * selectedBoss.scale;
       var proj = new THREE.Vector3(bossMesh.position.x, bossMesh.position.y + headY, bossMesh.position.z).project(camera);
       var mark = el('ah-mark');
       mark.style.display = 'block';
-      if (confused) {
+      if (enragedMark) {
+        if (mark.textContent !== '💢') mark.textContent = '💢';
+        mark.style.left = ((proj.x * .5 + .5) * window.innerWidth + Math.sin(S.time * 9) * 5) + 'px';
+        mark.style.top = ((-proj.y * .5 + .5) * window.innerHeight) + 'px';
+        mark.style.opacity = 1;
+        mark.style.fontSize = '42px';
+      } else if (confused) {
         if (mark.textContent !== '💫') mark.textContent = '💫';
         mark.style.left = ((proj.x * .5 + .5) * window.innerWidth + Math.sin(S.time * 5.2) * 16) + 'px';
         mark.style.top = ((-proj.y * .5 + .5) * window.innerHeight + Math.cos(S.time * 5.2) * 6) + 'px';
@@ -1844,13 +1887,19 @@
         u.hips.rotation.z = wiggle * .55;
         u.hips.rotation.y = wiggle * .7;
       }
+      var enraged = !preview && catEnraged();
+      if (u.body) u.body.scale.setScalar(enraged ? 1.14 : 1);
+      if (u.chest) u.chest.scale.setScalar(enraged ? 1.16 : 1);
       if (u.tailSegs) {
         u.tailSegs.forEach(function (seg, i) {
           var frac = i / (u.tailSegs.length - 1);
-          seg.position.x = Math.sin(t * (state === 'discovered' ? 5.6 : 2.6) - i * .62) * .13 * i * frac
+          seg.scale.setScalar(enraged ? 1.45 : 1);
+          seg.position.x = Math.sin(t * (enraged ? 11 : state === 'discovered' ? 5.6 : 2.6) - i * .62) * .13 * i * frac
             - clamp(catTurn, -3.2, 3.2) * .05 * i;
           seg.position.y = i * .14 + Math.sin(t * 3.4 - i * .5) * .045 * frac
-            + (crouching ? Math.abs(Math.sin(t * 17 - i * .4)) * .06 * frac : 0);
+            + (crouching ? Math.abs(Math.sin(t * 17 - i * .4)) * .06 * frac : 0)
+            + (enraged ? frac * 1.25 : 0);
+          seg.position.z = -i * .19 + (enraged ? frac * .55 : 0);
         });
       }
       if (u.head) {
