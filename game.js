@@ -707,7 +707,8 @@
     if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0 || p.stun > 0 || p.grapple) return;
 
     // ヒキガエルの毒パリィ：接触の瞬間にタップ
-    if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done) || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo' || b.seq.kind === 'peck4')))) {
+    // 飛び越え（leap）は攻撃ではないので、パリィの構えは出ない
+    if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done && b.attack.type !== 'leap') || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo' || b.seq.kind === 'peck4')))) {
       var untilHit = b.attack ? b.attack.hitAt - S.time : b.seq.nextAt - b.seq.t;
       // 飛びかかり系は、敵の現在位置が遠くても着地点の近くにいればパリィできる
       var parryNear = dist2D(p.pos, b.pos) < 8.5 || (b.attack && dist2D(p.pos, b.attack.target) < 5.5);
