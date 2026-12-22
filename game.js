@@ -1020,6 +1020,21 @@
     }
     if (b.vibrationT > 0) b.vibrationT -= dt;
 
+    // ステルスでも、敵の体に触れてしまったら気付かれる
+    if (p.stealth && p.jumpT < 0 && d < selectedBoss.radius + .6 && b.state !== 'discovered') {
+      p.stealth = false; p.stillT = 0;
+      if (b.state === 'confused') {
+        b.state = 'discovered'; b.stateT = 0; b.confusedT = 0; b.attack = null;
+        b.attackCd = Math.min(b.attackCd, .3);
+        b.lastKnown.copy(p.pos);
+        markState('!');
+      } else {
+        discoverBoss('contact');
+      }
+      showMsg('触れて気付かれた！', 1.2);
+      return;
+    }
+
     if (b.state === 'confused') {
       // 混乱中でも、こちらを視認したら発見状態になって襲いかかる
       if (isSeenByBoss()) {
@@ -1098,12 +1113,31 @@
     var toPlayer = angleTo(b.pos, p.pos);
 
     if (b.state === 'confused') {
-      b.facing += dt * selectedBoss.turn;
-      if (b.attackCd <= 0 && !b.attack) {
-        var a = Math.random() * Math.PI * 2;
-        var target = b.pos.clone().add(new THREE.Vector3(Math.sin(a) * 5.5, 0, Math.cos(a) * 5.5));
-        startBossAttack('confused', .45, selectedBoss.id === 'cat' ? 24 : selectedBoss.id === 'snake' ? 18 : 13, 3.4, target, '');
-        b.attackCd = 1.15;
+      if (!b.attack) b.facing += dt * selectedBoss.turn * .8;
+      if (b.attackCd <= 0 && !b.attack && !b.seq) {
+        // 居場所は分からないまま、見当違いの方向へ闇雲に攻撃する
+        var guess = b.lastKnown.clone().add(new THREE.Vector3((Math.random() - .5) * 9, 0, (Math.random() - .5) * 9));
+        clampArena(guess);
+        if (selectedBoss.id === 'cat') {
+          if (Math.random() < .5) {
+            b.facing = Math.random() * Math.PI * 2;
+            startBossAttack('swipe', .42, 24, 4.4, guess, '');
+            b.attackCd = 1.15;
+          } else {
+            // 敵が居そうなところへ飛びかかる
+            b.facing = angleTo(b.pos, guess);
+            startBossAttack('pounce', .68, 34, 3.6, guess, '');
+            b.attackCd = 1.9;
+          }
+        } else if (selectedBoss.id === 'crow') {
+          b.facing = Math.random() * Math.PI * 2;
+          startSeq(Math.random() < .5 ? 'peck4' : 'talon');
+          b.attackCd = 2.4;
+        } else {
+          b.facing = angleTo(b.pos, guess);
+          startBossAttack('bite', .58, 20, 6.8, guess, '');
+          b.attackCd = 1.5;
+        }
       }
       return;
     }
