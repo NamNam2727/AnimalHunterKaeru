@@ -23,6 +23,7 @@
   }, { passive: false });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
+  var BOSS_SPEED = 2; // 敵の全行動速度の倍率
   var FROGS = [
     { id: 'ama', name: 'アマガエル', passive: 'ステルス', strength: 1, desc: '止まると姿が溶ける最小の狩人。体力も攻撃も最低だが、敵の背後からクリティカルを重ねれば天敵すら倒せる。上級者向け。', hp: 60, tongue: 4, bite: 7, speed: 3.3, jump: 3.4, air: .55, iframe: .2, pitch: 1400, mult: 2 },
     { id: 'tono', name: 'トノサマガエル', passive: 'ハイジャンプ', strength: 2, desc: '跳躍距離と無敵時間が2倍の俊足。大きな跳躍で敵の攻撃を躱し、死角へ回り込む立ち回りが得意。', hp: 85, tongue: 6, bite: 10, speed: 3.7, jump: 6.8, air: .8, iframe: .4, pitch: 700, mult: 1.5 },
@@ -30,9 +31,9 @@
     { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', strength: 4, desc: '北米原産の特定外来生物。最大級の体躯と顎を持ち、攻撃を受けても吹き飛ばず仰け反らない。体力と噛みつきは最強だが、真正面の殴り合いは危険。', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
   ];
   var BOSSES = [
-    { id: 'crow', name: 'カラス', stars: 1, atk: 22, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.6 },
-    { id: 'snake', name: 'ヘビ', stars: 2, atk: 20, spd: 2.65, desc: 'ピット器官で熱を、地面で振動を感じる。死角はなく、ステルスでも近ければ見つかる。移動や着地の振動で居場所が伝わるので、泥水で体温を誤魔化し、止まって振動を消す工夫が要る。', hp: 320, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 3.4 },
-    { id: 'cat', name: 'ネコ', stars: 3, atk: 34, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 520, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 3.2 }
+    { id: 'crow', name: 'カラス', stars: 1, atk: 22, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 360, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 5.2 },
+    { id: 'snake', name: 'ヘビ', stars: 2, atk: 20, spd: 2.65, desc: 'ピット器官で熱を、地面で振動を感じる。死角はなく、ステルスでも近ければ見つかる。移動や着地の振動で居場所が伝わるので、泥水で体温を誤魔化し、止まって振動を消す工夫が要る。', hp: 640, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 6.8 },
+    { id: 'cat', name: 'ネコ', stars: 3, atk: 34, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 1040, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 6.4 }
   ];
 
   var CSS = [
@@ -193,7 +194,7 @@
     el('ah-boss-name').textContent = b.name;
     el('ah-boss-rank').innerHTML = '<span class="lbl">難易度</span>' + repeatMark('⭐️', b.stars);
     el('ah-boss-panel').innerHTML =
-      gaugeRow('体力', b.hp / 520, '') +
+      gaugeRow('体力', b.hp / 1040, '') +
       gaugeRow('攻撃力', b.atk / 34, 'atk') +
       gaugeRow('速さ', b.spd / 5.2, 'jump') +
       '<div class="ah-desc">' + b.desc + '</div>';
@@ -796,7 +797,7 @@
   function startBossAttack(type, telegraph, damage, radius, targetPos, label) {
     var b = S.boss;
     b.attack = {
-      type: type, startAt: S.time, hitAt: S.time + telegraph,
+      type: type, startAt: S.time, hitAt: S.time + telegraph / BOSS_SPEED,
       damage: damage, radius: radius, target: targetPos.clone(),
       label: label, done: false, from: b.pos.clone()
     };
@@ -893,7 +894,7 @@
   }
   function updateSeq(dt) {
     var b = S.boss, p = S.player, seq = b.seq;
-    seq.t += dt;
+    seq.t += dt * BOSS_SPEED;
     if (seq.kind === 'talon' || seq.kind === 'catCombo') {
       b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * .55);
       if (seq.hits > 0 && seq.t >= seq.nextAt) {
@@ -923,7 +924,7 @@
     var d = dir.length();
     if (d < .05) return 0;
     dir.normalize();
-    b.pos.addScaledVector(dir, Math.min(d, speed * dt));
+    b.pos.addScaledVector(dir, Math.min(d, speed * BOSS_SPEED * dt));
     clampArena(b.pos);
     return d;
   }
@@ -1003,8 +1004,8 @@
   function updateBoss(dt) {
     var p = S.player, b = S.boss;
     b.stateT += dt;
-    b.attackCd -= dt;
-    if (b.state !== 'discovered' && b.stuckT > 0) b.stuckT = Math.max(0, b.stuckT - dt);
+    b.attackCd -= dt * BOSS_SPEED;
+    if (b.state !== 'discovered' && b.stuckT > 0) b.stuckT = Math.max(0, b.stuckT - dt * BOSS_SPEED);
     if (b.flash > 0) b.flash -= dt;
     if (b.markT > 0) { b.markT -= dt; if (b.markT <= 0) el('ah-mark').style.display = 'none'; }
     if (b.attack && S.time >= b.attack.hitAt) resolveBossAttack();
@@ -1027,7 +1028,7 @@
 
     if (b.state === 'unaware') {
       if (selectedBoss.id === 'crow' && b.flyPhase === 'landing') {
-        b.landT = (b.landT || 0) + dt;
+        b.landT = (b.landT || 0) + dt * BOSS_SPEED;
         if (b.landT >= 1) { b.flyPhase = 'ground'; b.flyT = 0; }
       } else if (selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0) {
         b.facing = turnToward(b.facing, angleTo(b.pos, b.vibration), dt * selectedBoss.turn);
@@ -1044,8 +1045,8 @@
       // 警戒中は居場所を知らない。辺りを歩き回り、止まって見回して捜索する
       if (!b.searchPoint) beginSearchAround(b.lastKnown);
       if (b.searchPhase === 'look') {
-        b.searchT -= dt;
-        var scanAngle = (b.scanBase || b.facing) + Math.sin(S.time * 1.6 + b.animSeed) * .85;
+        b.searchT -= dt * BOSS_SPEED;
+        var scanAngle = (b.scanBase || b.facing) + Math.sin(S.time * 1.6 * BOSS_SPEED + b.animSeed) * .85;
         b.facing = turnToward(b.facing, scanAngle, dt * selectedBoss.turn);
         if (b.searchT <= 0) beginSearchAround(b.lastKnown);
         return;
@@ -1076,7 +1077,7 @@
       return;
     }
     if (b.seq) return;
-    if (b.stuckT > 0) { b.stuckT -= dt; return; }
+    if (b.stuckT > 0) { b.stuckT -= dt * BOSS_SPEED; return; }
     // 向いていない方向へは攻撃しない。まず生き物の速度で向き直る
     var attackGate = selectedBoss.id === 'snake' ? 1.2 : .75;
     if (Math.abs(angleDiff(toPlayer, b.facing)) > attackGate) return;
@@ -1110,9 +1111,9 @@
   }
   function updateCrowFlight(dt) {
     var p = S.player, b = S.boss;
-    b.flyT += dt;
+    b.flyT += dt * BOSS_SPEED;
     var center = p.pos;
-    var a = S.time * 1.15 + b.animSeed;
+    var a = S.time * 1.15 * BOSS_SPEED + b.animSeed;
     var target = new THREE.Vector3(center.x + Math.cos(a) * 6.5, 0, center.z + Math.sin(a) * 6.5);
     moveBossToward(target, 5.2, dt);
     b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * 1.2);
@@ -1155,7 +1156,7 @@
 
   function updateCrowWind(dt) {
     var p = S.player, b = S.boss;
-    if (b.windCd > 0) b.windCd -= dt;
+    if (b.windCd > 0) b.windCd -= dt * BOSS_SPEED;
     if (selectedBoss.id !== 'crow') return;
     if (b.flyPhase !== 'fly' && b.flyPhase !== 'landing') return;
     if (b.windCd > 0 || p.jumpT >= 0) return;
@@ -1438,7 +1439,7 @@
       var turnVel = preview ? 0 : (S.boss.turnVel || 0);
       var hopping = !flying && Math.abs(turnVel) > .35;
       var talonSeq = !preview && S.boss.seq && S.boss.seq.kind === 'talon' ? S.boss.seq : null;
-      var flap = flying ? Math.sin(t * 13) * .85 : talonSeq ? Math.sin(t * 26) * .95
+      var flap = flying ? Math.sin(t * 26) * .85 : talonSeq ? Math.sin(t * 40) * .95
         : anting ? .55 + Math.sin(t * 2.2) * .12
         : hopping ? .3 + Math.abs(Math.sin(t * 15)) * .35 : Math.sin(t * 3) * .08;
       u.wingL.rotation.z = .18 + flap + clamp(turnVel * .05, -.18, .18);
@@ -1482,7 +1483,7 @@
       // 飛びかかる前はS字に上半身を持ち上げ、最後に一気に伸びる
       var coil = biteAtk ? Math.sin(Math.min(biteP / .72, 1) * Math.PI * .5) : 0;
       var strike = biteAtk && biteP > .72 ? (biteP - .72) / .28 : 0;
-      var waveSpeed = state === 'discovered' ? 8.5 : state === 'alert' ? 5.2 : 2.2;
+      var waveSpeed = (state === 'discovered' ? 8.5 : state === 'alert' ? 5.2 : 2.2) * BOSS_SPEED;
       var waveAmp = state === 'unaware' ? .34 : .46;
       // 体は頭を軸に回さない。頭の向きから一節ずつ遅れて曲がる曲線として組み立てる。
       // 振り返る時は前半身が先に新しい向きへ曲がり、後半身は元の場所に残ってからついてくる。
@@ -1552,7 +1553,7 @@
       var comboSeq = !preview && S.boss.seq && S.boss.seq.kind === 'catCombo' ? S.boss.seq : null;
       var grappleSeq = !preview && S.boss.seq && S.boss.seq.kind === 'catGrapple' ? S.boss.seq : null;
       var swipeP = swipeAtk ? clamp((S.time - swipeAtk.startAt) / (swipeAtk.hitAt - swipeAtk.startAt), 0, 1) : 0;
-      var gait = state === 'discovered' ? 10.5 : state === 'alert' ? 6.5 : 2.4;
+      var gait = (state === 'discovered' ? 10.5 : state === 'alert' ? 6.5 : 2.4) * BOSS_SPEED;
       var stride = state === 'discovered' ? .58 : state === 'alert' ? .42 : .12;
       u.legs.forEach(function (leg, i) {
         if (pivoting && i < 2) {
