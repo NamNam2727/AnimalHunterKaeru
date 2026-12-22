@@ -24,15 +24,15 @@
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   var FROGS = [
-    { id: 'ama', name: 'アマガエル', passive: 'ステルス', desc: '止まると姿が溶ける。最小・最弱・上級者向け', hp: 60, tongue: 4, bite: 7, speed: 3.3, jump: 3.4, air: .55, iframe: .2, pitch: 1400, mult: 2 },
-    { id: 'tono', name: 'トノサマガエル', passive: 'ハイジャンプ', desc: '跳躍距離と無敵時間が2倍', hp: 85, tongue: 6, bite: 10, speed: 3.7, jump: 6.8, air: .8, iframe: .4, pitch: 700, mult: 1.5 },
-    { id: 'hiki', name: 'ヒキガエル', passive: '毒パリィ', desc: '接触の瞬間にタップで膨らんで反撃', hp: 130, tongue: 8, bite: 13, speed: 2.3, jump: 2.0, air: .48, iframe: .2, pitch: 420, mult: 1.25 },
-    { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', desc: '吹き飛ばない。体力と噛みつきが最強', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
+    { id: 'ama', name: 'アマガエル', passive: 'ステルス', strength: 1, desc: '止まると姿が溶ける最小の狩人。体力も攻撃も最低だが、敵の背後からクリティカルを重ねれば天敵すら倒せる。上級者向け。', hp: 60, tongue: 4, bite: 7, speed: 3.3, jump: 3.4, air: .55, iframe: .2, pitch: 1400, mult: 2 },
+    { id: 'tono', name: 'トノサマガエル', passive: 'ハイジャンプ', strength: 2, desc: '跳躍距離と無敵時間が2倍の俊足。大きな跳躍で敵の攻撃を躱し、死角へ回り込む立ち回りが得意。', hp: 85, tongue: 6, bite: 10, speed: 3.7, jump: 6.8, air: .8, iframe: .4, pitch: 700, mult: 1.5 },
+    { id: 'hiki', name: 'ヒキガエル', passive: '毒パリィ', strength: 3, desc: '鈍重だが頑丈。敵の攻撃が触れる瞬間にタップすると体を膨らませて無効化し、毒で反撃する。ジャンプは短い。', hp: 130, tongue: 8, bite: 13, speed: 2.3, jump: 2.0, air: .48, iframe: .2, pitch: 420, mult: 1.25 },
+    { id: 'ushi', name: 'ウシガエル', passive: 'スーパーアーマー', strength: 4, desc: '最大級の体躯と顎。攻撃を受けても吹き飛ばず仰け反らない。体力と噛みつきは最強だが、真正面の殴り合いは危険。', hp: 190, tongue: 11, bite: 22, speed: 2.9, jump: 3.0, air: .58, iframe: .2, pitch: 180, mult: 1 }
   ];
   var BOSSES = [
-    { id: 'crow', name: 'カラス', desc: '蟻浴中を狙え。半分削ると空から襲う', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.6 },
-    { id: 'snake', name: 'ヘビ', desc: '熱と振動を感じる。泥水と囮が鍵', hp: 320, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 3.4 },
-    { id: 'cat', name: 'ネコ', desc: '大きく速く強い。死角に入れ', hp: 520, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 3.2 }
+    { id: 'crow', name: 'カラス', stars: 1, atk: 22, spd: 5.2, desc: '未発見時は地上で蟻浴をしている。体力が半分を切ると空を飛び、急降下と風圧で襲ってくる。飛行中は攻撃が届かない。', hp: 180, radius: 1.15, vision: 11, fov: 2.0, base: 1000, turn: 2.6 },
+    { id: 'snake', name: 'ヘビ', stars: 2, atk: 20, spd: 2.65, desc: 'ピット器官で熱を、地面で振動を感じる。死角はなく、ステルスでも近ければ見つかる。泥水で体温を誤魔化し、別の場所で振動を起こす工夫が要る。', hp: 320, radius: 1.0, vision: 9, fov: Math.PI * 2, base: 2000, turn: 3.4 },
+    { id: 'cat', name: 'ネコ', stars: 3, atk: 34, spd: 4.35, desc: '大きく、速く、強い。聴覚で物音を探知するが、目が正面にあるため死角は広い。飛びかかりを躱して背後に入るのが要点。', hp: 520, radius: 1.35, vision: 13, fov: 1.25, base: 3000, turn: 3.2 }
   ];
 
   var CSS = [
@@ -44,19 +44,31 @@
     '.ah-title .en{font-family:Georgia,serif;font-weight:900;letter-spacing:.14em;font-size:clamp(24px,7vw,40px)}',
     '.ah-title .jp{font-family:"Yuji Syuku","Kaisei Decol",serif;font-size:clamp(58px,17vw,96px);color:#b7ff7a;text-shadow:0 0 22px rgba(120,255,80,.45),0 5px 0 #173d16,0 9px 22px #000;transform:rotate(-2deg)}',
     '.ah-sub{text-align:center;font-size:13px;opacity:.92;margin:2px 0 8px;text-shadow:0 2px 6px #000}',
-    '.ah-label{font-size:13px;font-weight:800;letter-spacing:.12em;margin:7px 2px 5px;text-shadow:0 2px 5px #000}',
-    '.ah-frogs{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
-    '.ah-card{border:2px solid rgba(255,255,255,.28);background:rgba(8,24,12,.78);border-radius:14px;padding:9px 10px;color:#fff;text-align:left;min-height:86px;box-sizing:border-box}',
-    '.ah-card.sel{border-color:#b7ff7a;background:rgba(35,83,31,.92);box-shadow:0 0 0 2px rgba(183,255,122,.25),0 6px 18px rgba(0,0,0,.4)}',
-    '.ah-card .nm{font-size:18px;font-weight:900}',
-    '.ah-card .ps{font-size:12px;color:#b7ff7a;font-weight:800;margin:1px 0}',
-    '.ah-card .ds{font-size:11px;line-height:1.35;opacity:.9}',
-    '.ah-bosses{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}',
-    '.ah-boss{border:2px solid rgba(255,255,255,.28);background:rgba(24,10,10,.8);border-radius:14px;padding:8px 6px;color:#fff;text-align:center;box-sizing:border-box}',
-    '.ah-boss.sel{border-color:#ffb3a7;background:rgba(91,28,22,.92)}',
-    '.ah-boss .nm{font-size:19px;font-weight:900}',
-    '.ah-boss .ds{font-size:10px;line-height:1.3;opacity:.9;margin-top:2px}',
-    '.ah-start{margin-top:auto;border:0;border-radius:999px;padding:16px;font-size:21px;font-weight:900;letter-spacing:.18em;color:#10240d;background:linear-gradient(180deg,#d8ff9a,#7ed957);box-shadow:0 8px 24px rgba(0,0,0,.45)}',
+    '#ah-title-screen{justify-content:flex-start;background:linear-gradient(180deg,rgba(4,12,6,.55),rgba(4,12,6,.05) 42%,rgba(4,12,6,.78))}',
+    '.ah-logo{margin-top:6vh;text-align:center}',
+    '.ah-gamestart{margin-top:auto;margin-bottom:9vh;text-align:center;font-size:clamp(20px,6vw,28px);font-weight:900;letter-spacing:.32em;text-shadow:0 3px 12px #000;animation:ahblink 1.5s ease-in-out infinite}',
+    '@keyframes ahblink{0%,100%{opacity:1}50%{opacity:.3}}',
+    '.ah-select-screen{background:linear-gradient(180deg,rgba(4,12,6,.66),rgba(4,12,6,.08) 38%,rgba(4,12,6,.82))}',
+    '.ah-select-head{text-align:center;text-shadow:0 3px 12px #000}',
+    '.ah-select-kind{font-size:13px;font-weight:800;letter-spacing:.3em;color:#b7ff7a}',
+    '.ah-select-name{font-family:"Yuji Syuku","Kaisei Decol",serif;font-size:clamp(38px,11vw,56px);line-height:1.15}',
+    '.ah-select-rank{font-size:20px;letter-spacing:.14em;min-height:26px}',
+    '.ah-select-rank .lbl{font-size:13px;font-weight:800;letter-spacing:.2em;margin-right:8px;opacity:.92}',
+    '.ah-panel{position:absolute;right:12px;top:34%;width:47%;max-width:250px;background:rgba(6,18,9,.72);border:1.5px solid rgba(183,255,122,.4);border-radius:16px;padding:12px 13px;box-sizing:border-box;backdrop-filter:blur(3px)}',
+    '.ah-param{margin-bottom:9px}',
+    '.ah-param .row{display:flex;justify-content:space-between;font-size:13px;font-weight:800;letter-spacing:.08em;margin-bottom:3px}',
+    '.ah-gauge{height:11px;border:1.5px solid rgba(255,255,255,.65);border-radius:999px;background:rgba(0,0,0,.55);overflow:hidden}',
+    '.ah-gauge .fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#54d95e,#c6ff7a);transition:width .35s ease}',
+    '.ah-gauge .fill.atk{background:linear-gradient(90deg,#ff7a3c,#ffd23a)}',
+    '.ah-gauge .fill.jump{background:linear-gradient(90deg,#3ca9ff,#9ae6ff)}',
+    '.ah-passive{font-size:14px;font-weight:900;color:#b7ff7a;letter-spacing:.06em;margin:2px 0 5px}',
+    '.ah-desc{font-size:12.5px;line-height:1.6;opacity:.95}',
+    '.ah-dots{text-align:center;font-size:15px;letter-spacing:.5em;margin-top:auto;text-shadow:0 2px 8px #000}',
+    '.ah-swipe-hint{text-align:center;font-size:12px;font-weight:700;opacity:.85;margin:4px 0 10px;text-shadow:0 2px 8px #000}',
+    '.ah-decide{border:0;border-radius:999px;padding:16px;font-size:21px;font-weight:900;letter-spacing:.24em;color:#10240d;background:linear-gradient(180deg,#d8ff9a,#7ed957);box-shadow:0 8px 24px rgba(0,0,0,.45);width:100%}',
+    '.ah-btnrow{display:flex;gap:10px}',
+    '.ah-btnrow .ah-decide{flex:1.6}',
+    '.ah-back-btn{flex:1;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;padding:16px 8px;font-size:18px;font-weight:900;letter-spacing:.18em;color:#fff;background:rgba(0,0,0,.45)}',
     '.ah-how{font-size:11.5px;line-height:1.55;text-align:center;margin-top:8px;text-shadow:0 2px 5px #000}',
     '#ah-hud{position:absolute;inset:0;pointer-events:none;z-index:4}',
     '#ah-bossbar{position:absolute;left:16px;right:16px;top:calc(var(--exclusion-height) + 10px);text-shadow:0 2px 6px #000}',
@@ -129,6 +141,97 @@
     setTimeout(function () { beep(pitch * .9, .26, 'sawtooth', .07, pitch * .5); }, 150);
   }
 
+  // 最後に選んだカエル・対象を覚えておく
+  function loadLastSelection() {
+    try {
+      var f = window.localStorage.getItem('ah-last-frog');
+      var b = window.localStorage.getItem('ah-last-boss');
+      var frog = FROGS.filter(function (x) { return x.id === f; })[0];
+      var boss = BOSSES.filter(function (x) { return x.id === b; })[0];
+      if (frog) selectedFrog = frog;
+      if (boss) selectedBoss = boss;
+    } catch (e) { /* 保存できなくても遊べる */ }
+  }
+  function saveLastSelection() {
+    try {
+      window.localStorage.setItem('ah-last-frog', selectedFrog.id);
+      window.localStorage.setItem('ah-last-boss', selectedBoss.id);
+    } catch (e) { /* 保存できなくても遊べる */ }
+  }
+
+  function repeatMark(mark, n) {
+    var out = '';
+    for (var i = 0; i < n; i++) out += mark;
+    return out;
+  }
+  function gaugeRow(label, ratio, cls) {
+    return '<div class="ah-param"><div class="row"><span>' + label + '</span></div>' +
+      '<div class="ah-gauge"><div class="fill ' + cls + '" style="width:' + Math.round(clamp(ratio, 0, 1) * 100) + '%"></div></div></div>';
+  }
+  function dotsHtml(count, index) {
+    var out = '';
+    for (var i = 0; i < count; i++) out += i === index ? '●' : '○';
+    return out;
+  }
+
+  var selectAnim = 0; // ターンテーブル切り替えの横滑り
+  function renderFrogSelect() {
+    var f = selectedFrog, idx = FROGS.indexOf(f);
+    el('ah-frog-name').textContent = f.name;
+    el('ah-frog-rank').innerHTML = '<span class="lbl">強さ</span>' + repeatMark('🐸', f.strength);
+    el('ah-frog-panel').innerHTML =
+      gaugeRow('体力', f.hp / 190, '') +
+      gaugeRow('攻撃力', (f.tongue + f.bite) / 33, 'atk') +
+      gaugeRow('跳躍力', f.jump / 6.8, 'jump') +
+      '<div class="ah-passive">「' + f.passive + '」</div>' +
+      '<div class="ah-desc">' + f.desc + '</div>';
+    el('ah-frog-dots').textContent = dotsHtml(FROGS.length, idx);
+  }
+  function renderBossSelect() {
+    var b = selectedBoss, idx = BOSSES.indexOf(b);
+    el('ah-boss-name').textContent = b.name;
+    el('ah-boss-rank').innerHTML = '<span class="lbl">難易度</span>' + repeatMark('⭐️', b.stars);
+    el('ah-boss-panel').innerHTML =
+      gaugeRow('体力', b.hp / 520, '') +
+      gaugeRow('攻撃力', b.atk / 34, 'atk') +
+      gaugeRow('速さ', b.spd / 5.2, 'jump') +
+      '<div class="ah-desc">' + b.desc + '</div>';
+    el('ah-boss-dots').textContent = dotsHtml(BOSSES.length, idx);
+  }
+  function cycleFrog(dir) {
+    var idx = (FROGS.indexOf(selectedFrog) + dir + FROGS.length) % FROGS.length;
+    selectedFrog = FROGS[idx];
+    selectAnim = dir;
+    renderFrogSelect();
+    previewSelection();
+    beep(660, .07, 'triangle', .05, 880);
+  }
+  function cycleBoss(dir) {
+    var idx = (BOSSES.indexOf(selectedBoss) + dir + BOSSES.length) % BOSSES.length;
+    selectedBoss = BOSSES[idx];
+    selectAnim = dir;
+    renderBossSelect();
+    previewSelection();
+    beep(440, .07, 'triangle', .05, 330);
+  }
+  // 左右スライドでターンテーブルのように切り替える
+  function bindSwipe(screenId, onCycle) {
+    var screen = el(screenId), startX = null, startY = null;
+    screen.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button')) return;
+      startX = e.clientX; startY = e.clientY;
+    });
+    screen.addEventListener('pointerup', function (e) {
+      if (startX === null) return;
+      var dx = e.clientX - startX, dy = e.clientY - startY;
+      startX = startY = null;
+      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        onCycle(dx < 0 ? 1 : -1);
+      }
+    });
+    screen.addEventListener('pointercancel', function () { startX = startY = null; });
+  }
+
   function buildUI() {
     var app = el('app');
     var font = document.createElement('link');
@@ -150,13 +253,30 @@
           '<div class="ah-bar"><div id="ah-playerfill" class="ah-fill"></div></div></div>' +
         '</div>' +
         '<div id="ah-stick"><div id="ah-knob"></div></div>' +
-        '<div id="ah-select" class="ah-screen">' +
-          '<div class="ah-title"><div class="en">ANIMAL HUNTER</div><div class="jp">かえる</div></div>' +
+        '<div id="ah-title-screen" class="ah-screen">' +
+          '<div class="ah-logo ah-title"><div class="en">ANIMAL HUNTER</div><div class="jp">かえる</div></div>' +
           '<div class="ah-sub">生身こそ武器。天敵を狩れ。</div>' +
-          '<div class="ah-label">カエルを選ぶ（上ほど難しい）</div><div class="ah-frogs" id="ah-frogs"></div>' +
-          '<div class="ah-label">討伐対象（左ほど易しい）</div><div class="ah-bosses" id="ah-bosses"></div>' +
-          '<button class="ah-start" id="ah-start">狩 猟 開 始</button>' +
+          '<div class="ah-gamestart">GAME START</div>' +
           '<div class="ah-how">スライド：移動 ／ 素早くスライドして離す：ジャンプ<br>タップ：舌・噛みつき ／ 長押し：鳴き声</div>' +
+        '</div>' +
+        '<div id="ah-frog-select" class="ah-screen ah-select-screen ah-hidden">' +
+          '<div class="ah-select-head"><div class="ah-select-kind">カエルを選ぶ</div>' +
+          '<div class="ah-select-name" id="ah-frog-name"></div>' +
+          '<div class="ah-select-rank" id="ah-frog-rank"></div></div>' +
+          '<div class="ah-panel" id="ah-frog-panel"></div>' +
+          '<div class="ah-dots" id="ah-frog-dots"></div>' +
+          '<div class="ah-swipe-hint">← 左右にスライドして切り替え →</div>' +
+          '<button class="ah-decide" id="ah-frog-decide">決 定</button>' +
+        '</div>' +
+        '<div id="ah-boss-select" class="ah-screen ah-select-screen ah-hidden">' +
+          '<div class="ah-select-head"><div class="ah-select-kind">討伐対象</div>' +
+          '<div class="ah-select-name" id="ah-boss-name"></div>' +
+          '<div class="ah-select-rank" id="ah-boss-rank"></div></div>' +
+          '<div class="ah-panel" id="ah-boss-panel"></div>' +
+          '<div class="ah-dots" id="ah-boss-dots"></div>' +
+          '<div class="ah-swipe-hint">← 左右にスライドして切り替え →</div>' +
+          '<div class="ah-btnrow"><button class="ah-back-btn" id="ah-boss-back">戻る</button>' +
+          '<button class="ah-decide" id="ah-boss-start">戦闘開始</button></div>' +
         '</div>' +
         '<div id="ah-result" class="ah-screen ah-result ah-hidden">' +
           '<div class="big" id="ah-result-title"></div>' +
@@ -167,36 +287,24 @@
         '</div>' +
       '</div>';
 
-    var frogsBox = el('ah-frogs');
-    FROGS.forEach(function (f) {
-      var b = document.createElement('button');
-      b.className = 'ah-card' + (f === selectedFrog ? ' sel' : '');
-      b.innerHTML = '<div class="nm">' + f.name + '</div><div class="ps">' + f.passive + '</div><div class="ds">' + f.desc + '</div>';
-      b.addEventListener('click', function () {
-        selectedFrog = f;
-        Array.prototype.forEach.call(frogsBox.children, function (c) { c.classList.remove('sel'); });
-        b.classList.add('sel');
-        previewSelection();
-      });
-      frogsBox.appendChild(b);
+    el('ah-title-screen').addEventListener('pointerup', function () {
+      showFrogSelect();
+      beep(880, .12, 'triangle', .07, 1320);
     });
-    var bossBox = el('ah-bosses');
-    BOSSES.forEach(function (boss) {
-      var b = document.createElement('button');
-      b.className = 'ah-boss' + (boss === selectedBoss ? ' sel' : '');
-      b.innerHTML = '<div class="nm">' + boss.name + '</div><div class="ds">' + boss.desc + '</div>';
-      b.addEventListener('click', function () {
-        selectedBoss = boss;
-        Array.prototype.forEach.call(bossBox.children, function (c) { c.classList.remove('sel'); });
-        b.classList.add('sel');
-        previewSelection();
-      });
-      bossBox.appendChild(b);
+    el('ah-frog-decide').addEventListener('click', function () {
+      saveLastSelection();
+      showBossSelect();
+      beep(990, .1, 'triangle', .07, 1320);
     });
-
-    el('ah-start').addEventListener('click', startHunt);
+    el('ah-boss-back').addEventListener('click', showFrogSelect);
+    el('ah-boss-start').addEventListener('click', function () {
+      saveLastSelection();
+      startHunt();
+    });
+    bindSwipe('ah-frog-select', cycleFrog);
+    bindSwipe('ah-boss-select', cycleBoss);
     el('ah-retry').addEventListener('click', startHunt);
-    el('ah-back').addEventListener('click', showSelect);
+    el('ah-back').addEventListener('click', showFrogSelect);
     el('ah-quit').addEventListener('pointerdown', function (e) {
       e.stopPropagation();
       if (S && S.mode === 'hunt') finishHunt(false, true);
@@ -263,24 +371,61 @@
       : window.AHModels.createCat();
     scene.add(playerMesh, bossMesh);
   }
+  function hideScreens() {
+    ['ah-title-screen', 'ah-frog-select', 'ah-boss-select', 'ah-result', 'ah-hud', 'ah-touch']
+      .forEach(function (id) { el(id).classList.add('ah-hidden'); });
+  }
   function previewSelection() {
     if (!scene) return;
     makeEntities();
-    playerMesh.position.set(-1.6, 0, 2.5);
-    playerMesh.rotation.y = .5;
-    bossMesh.position.set(1.8, 0, -2.5);
-    bossMesh.rotation.y = Math.PI + .35;
-    camera.position.set(0, 4.6, 10.5);
-    camera.lookAt(0, 1, -1);
+    var mode = S ? S.mode : 'title';
+    if (mode === 'title') {
+      // タイトル：カエルと天敵が向かい合う
+      playerMesh.position.set(-2.1, 0, 1.2);
+      playerMesh.rotation.y = .85;
+      bossMesh.position.set(2.2, 0, -.6);
+      bossMesh.rotation.y = Math.PI - .7;
+      camera.position.set(0, 3.6, 11.5);
+      camera.lookAt(0, 1.1, 0);
+    } else if (mode === 'bossSelect') {
+      // 討伐対象：中央よりやや左でゆっくり回転
+      bossMesh.position.set(-1.85, 0, 0);
+      bossMesh.rotation.y = .4;
+      playerMesh.visible = false;
+      camera.position.set(0, 2.7, 9.2);
+      camera.lookAt(0, 1.05, 0);
+    } else {
+      // カエル選択：中央よりやや左でゆっくり回転
+      playerMesh.position.set(-1.85, 0, 0);
+      playerMesh.rotation.y = .4;
+      var base = selectedFrog.id === 'ama' ? .72 : selectedFrog.id === 'tono' ? .92 : selectedFrog.id === 'hiki' ? 1.08 : 1.34;
+      playerMesh.scale.setScalar(base * 1.55);
+      bossMesh.visible = false;
+      camera.position.set(0, 2.4, 8.6);
+      camera.lookAt(0, .95, 0);
+    }
   }
-  function showSelect() {
-    if (S) S.mode = 'select';
-    el('ah-result').classList.add('ah-hidden');
-    el('ah-hud').classList.add('ah-hidden');
-    el('ah-touch').classList.add('ah-hidden');
-    el('ah-select').classList.remove('ah-hidden');
+  function showTitle() {
+    if (S) S.mode = 'title';
+    hideScreens();
+    el('ah-title-screen').classList.remove('ah-hidden');
     previewSelection();
   }
+  function showFrogSelect() {
+    if (S) S.mode = 'frogSelect';
+    hideScreens();
+    el('ah-frog-select').classList.remove('ah-hidden');
+    renderFrogSelect();
+    previewSelection();
+  }
+  function showBossSelect() {
+    if (S) S.mode = 'bossSelect';
+    hideScreens();
+    el('ah-boss-select').classList.remove('ah-hidden');
+    renderBossSelect();
+    previewSelection();
+  }
+  function showSelect() { showFrogSelect(); }
 
   function startHunt() {
     scoreSent = false;
@@ -304,8 +449,7 @@
       input: { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0, startT: 0, maxDist: 0, croaked: false, vec: { x: 0, y: 0 } },
       vibrationEmitT: 0, damageDealt: 0, crits: 0, parries: 0
     };
-    el('ah-select').classList.add('ah-hidden');
-    el('ah-result').classList.add('ah-hidden');
+    hideScreens();
     el('ah-hud').classList.remove('ah-hidden');
     el('ah-touch').classList.remove('ah-hidden');
     el('ah-boss-title').textContent = selectedBoss.name;
@@ -996,9 +1140,23 @@
       return;
     }
     if (!S || S.mode !== 'hunt') {
-      playerMesh.rotation.y = .5 + Math.sin(t * 1.4) * .12;
-      bossMesh.rotation.y = Math.PI + .35 + Math.sin(t * .9) * .1;
-      animateBossModel(t, dt, true);
+      var slide = selectAnim * 2.6;
+      if (selectAnim !== 0) selectAnim *= Math.pow(.0018, dt);
+      if (Math.abs(selectAnim) < .01) selectAnim = 0;
+      if (S && S.mode === 'frogSelect') {
+        playerMesh.rotation.y += dt * .55 + slide * dt * 2.2;
+        playerMesh.position.x = -1.85 + slide;
+        playerMesh.position.y = Math.abs(Math.sin(t * 2.2)) * .07;
+      } else if (S && S.mode === 'bossSelect') {
+        bossMesh.rotation.y += dt * .5 + slide * dt * 2.2;
+        bossMesh.position.x = -1.85 + slide;
+        animateBossModel(t, dt, true);
+      } else {
+        playerMesh.rotation.y = .85 + Math.sin(t * 1.1) * .14;
+        playerMesh.position.y = Math.abs(Math.sin(t * 2.2)) * .06;
+        bossMesh.rotation.y = Math.PI - .7 + Math.sin(t * .8) * .1;
+        animateBossModel(t, dt, true);
+      }
       return;
     }
     var p = S.player, b = S.boss;
@@ -1318,6 +1476,7 @@
 
   function tick() {
     var dt = Math.min(clock.getDelta(), .05);
+    if (S && S.mode !== 'hunt') S.time += dt;
     if (S && S.mode === 'hunt') {
       S.time += dt;
       if (S.msgT > 0) {
@@ -1335,10 +1494,11 @@
   }
 
   window.startGame = function () {
+    loadLastSelection();
     buildUI();
     initScene();
-    S = { mode: 'select', time: 0 };
-    previewSelection();
+    S = { mode: 'title', time: 0 };
+    showTitle();
     // 動作確認用（画面には出さない）
     window.__AH_DEBUG__ = {
       state: function () { return S; },
