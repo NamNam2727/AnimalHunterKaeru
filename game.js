@@ -79,6 +79,7 @@
     '#ah-playerbar{position:absolute;left:16px;right:16px;bottom:18px;text-shadow:0 2px 6px #000}',
     '#ah-playername{display:flex;justify-content:space-between;font-weight:900;font-size:14px}',
     '#ah-playerfill{background:linear-gradient(90deg,#54d95e,#c6ff7a)}',
+    '#ah-mark{position:absolute;transform:translate(-50%,-100%);font-size:44px;font-weight:900;text-shadow:0 3px 8px #000,0 0 14px rgba(0,0,0,.55);pointer-events:none;z-index:8;display:none}',
     '#ah-msg{position:absolute;left:12px;right:12px;top:calc(var(--exclusion-height) + 74px);text-align:center;font-size:20px;font-weight:900;text-shadow:0 3px 10px #000;min-height:28px}',
     '#ah-prompt{position:absolute;left:12px;right:12px;bottom:76px;text-align:center;font-size:13px;font-weight:700;text-shadow:0 2px 7px #000;opacity:.95}',
     '#ah-quit{position:absolute;right:12px;top:calc(var(--exclusion-height) + 48px);pointer-events:auto;border:1px solid rgba(255,255,255,.5);background:rgba(0,0,0,.45);color:#fff;border-radius:999px;padding:6px 12px;font-weight:800}',
@@ -250,7 +251,7 @@
         '<div id="ah-hud" class="ah-hidden">' +
           '<div id="ah-bossbar"><div id="ah-bossname"><span id="ah-boss-title"></span><span id="ah-state"></span></div>' +
           '<div class="ah-bar"><div id="ah-bossfill" class="ah-fill"></div></div></div>' +
-          '<div id="ah-msg"></div><div id="ah-prompt"></div>' +
+          '<div id="ah-msg"></div><div id="ah-prompt"></div><div id="ah-mark"></div>' +
           '<button id="ah-quit">やめる</button>' +
           '<div id="ah-playerbar"><div id="ah-playername"><span id="ah-player-title"></span><span id="ah-timer"></span></div>' +
           '<div class="ah-bar"><div id="ah-playerfill" class="ah-fill"></div></div></div>' +
@@ -440,14 +441,14 @@
         pos: new THREE.Vector3(0, 0, 8.5), hp: selectedFrog.hp, maxHp: selectedFrog.hp,
         vel: new THREE.Vector3(), jumpT: -1, jumpDur: .55, jumpFrom: new THREE.Vector3(), jumpTo: new THREE.Vector3(),
         iframe: 0, attackCd: 0, tongueT: 0, tongueLen: 0, biteT: 0, stealth: false, stillT: 0,
-        muddy: 0, slow: 0, stun: 0, flinch: 0, parryUntil: -1, parryT: 0, croakT: 0, knock: new THREE.Vector3(), moving: false
+        muddy: 0, slow: 0, stun: 0, flinch: 0, parryUntil: -1, parryT: 0, croakT: 0, knock: new THREE.Vector3(), moving: false, grapple: null
       },
       boss: {
         pos: new THREE.Vector3(0, 0, -2), hp: selectedBoss.hp, maxHp: selectedBoss.hp,
         facing: bossFacing, state: 'unaware', stateT: 0, alertT: 0, confusedT: 0,
         critChain: 0, critWindow: 0, attack: null, attackCd: 1.2, flash: 0,
         lastKnown: new THREE.Vector3(0, 0, 8.5), vibration: null, vibrationT: 0,
-        flyPhase: 'ground', flyT: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10
+        flyPhase: 'ground', flyT: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10, seq: null, markT: 0, markKind: ''
       },
       input: { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0, startT: 0, maxDist: 0, croaked: false, vec: { x: 0, y: 0 } },
       vibrationEmitT: 0, damageDealt: 0, crits: 0, parries: 0
@@ -461,6 +462,15 @@
     updateHUD();
   }
 
+  // 認識状態が切り替わった瞬間、頭の上に ? / ! を少しだけ出す
+  function markState(kind) {
+    var b = S.boss;
+    b.markKind = kind; b.markT = .95;
+    var m = el('ah-mark');
+    m.textContent = kind;
+    m.style.color = kind === '!' ? '#ff3b30' : '#ffd60a';
+    m.style.display = 'block';
+  }
   function showMsg(text, dur) {
     if (!S) return;
     S.msg = text; S.msgT = dur || 1.6;
@@ -481,6 +491,13 @@
     layer.addEventListener('pointerdown', function (e) {
       if (!S || S.mode !== 'hunt') return;
       e.preventDefault();
+      if (S.player.grapple) {
+        S.player.grapple.taps++;
+        beep(600 + S.player.grapple.taps * 60, .07, 'square', .05, 900);
+        if (S.player.grapple.taps >= 10) endSeq(true);
+        updateHUD();
+        return;
+      }
       layer.setPointerCapture(e.pointerId);
       var inp = S.input;
       inp.down = true; inp.id = e.pointerId;
@@ -535,7 +552,7 @@
   }
   function playerJump(screenX, screenY) {
     var p = S.player;
-    if (p.jumpT >= 0 || p.stun > 0 || S.mode !== 'hunt') return;
+    if (p.jumpT >= 0 || p.stun > 0 || p.grapple || S.mode !== 'hunt') return;
     var toward = towardBoss();
     var right = new THREE.Vector3(-toward.z, 0, toward.x);
     var dir = new THREE.Vector3()
@@ -578,7 +595,7 @@
     if (b.state === 'confused') return;
     if (b.state !== 'discovered') {
       b.state = 'discovered'; b.stateT = 0;
-      showMsg('発見された！', 1.2);
+      markState('!');
       beep(selectedBoss.id === 'crow' ? 1500 : selectedBoss.id === 'cat' ? 880 : 240, .28, 'sawtooth', .07, 180);
     }
     b.lastKnown.copy(S.player.pos);
@@ -596,6 +613,7 @@
   function alertBoss(directionAngle) {
     var b = S.boss;
     if (b.state === 'discovered' || b.state === 'confused') return;
+    if (b.state !== 'alert') markState('?');
     b.state = 'alert'; b.stateT = 0; b.alertT = 7;
     // 攻撃方向へは一瞬で振り向かず、生き物の速度で向き直る
     b.lookAngle = directionAngle;
@@ -613,11 +631,11 @@
 
   function playerAttack() {
     var p = S.player, b = S.boss;
-    if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0 || p.stun > 0) return;
+    if (S.mode !== 'hunt' || p.attackCd > 0 || p.jumpT >= 0 || p.stun > 0 || p.grapple) return;
 
     // ヒキガエルの毒パリィ：接触の瞬間にタップ
-    if (selectedFrog.id === 'hiki' && b.attack && !b.attack.done) {
-      var untilHit = b.attack.hitAt - S.time;
+    if (selectedFrog.id === 'hiki' && ((b.attack && !b.attack.done) || (b.seq && (b.seq.kind === 'talon' || b.seq.kind === 'catCombo')))) {
+      var untilHit = b.attack ? b.attack.hitAt - S.time : b.seq.nextAt - b.seq.t;
       if (untilHit <= .18 && untilHit >= -.05 && dist2D(p.pos, b.pos) < 4.6) {
         p.parryUntil = S.time + .3;
         p.parryT = .45;
@@ -699,10 +717,10 @@
 
   function damagePlayer(dmg, fromPos, label) {
     var p = S.player, b = S.boss;
-    if (S.mode !== 'hunt') return;
+    if (S.mode !== 'hunt') return false;
     if (p.iframe > 0) {
       showMsg('躱した！', .8);
-      return;
+      return false;
     }
     if (selectedFrog.id === 'hiki' && S.time <= p.parryUntil) {
       p.parryUntil = -1;
@@ -716,11 +734,10 @@
       beep(520, .25, 'triangle', .12, 980);
       if (b.hp <= 0) finishHunt(true, false);
       updateHUD();
-      return;
+      return false;
     }
     p.hp = Math.max(0, p.hp - dmg);
     popText('-' + dmg, false);
-    showMsg(label || '攻撃を受けた！', 1);
     beep(140, .25, 'sawtooth', .11, 70);
     if (selectedFrog.id !== 'ushi') {
       var dir = new THREE.Vector3().subVectors(p.pos, fromPos); dir.y = 0;
@@ -737,6 +754,7 @@
     p.stealth = false; p.stillT = 0;
     if (p.hp <= 0) finishHunt(false, false);
     updateHUD();
+    return true;
   }
 
   function emitVibration(pos, strength) {
@@ -745,6 +763,7 @@
     b.vibrationT = 3.5;
     if (selectedBoss.id === 'snake' && b.state === 'unaware') {
       b.state = 'alert'; b.stateT = 0; b.alertT = 7;
+      markState('?');
       b.lastKnown.copy(pos);
       b.searchPoint = pos.clone();
       b.searchPhase = 'go'; b.searchT = 0;
@@ -781,7 +800,7 @@
       damage: damage, radius: radius, target: targetPos.clone(),
       label: label, done: false, from: b.pos.clone()
     };
-    if (label) showMsg(label, Math.max(.7, telegraph));
+    // 攻撃名のテキストは出さない。予備動作で予測させる
   }
   function resolveBossAttack() {
     var b = S.boss, p = S.player, atk = b.attack;
@@ -790,16 +809,31 @@
     var d = dist2D(p.pos, atk.target);
     var directD = dist2D(p.pos, b.pos);
     var hit = d <= atk.radius || (atk.type === 'peck' && directD < 2.5) ||
-      (atk.type === 'swipe' && directD < 3.1) || (atk.type === 'bite' && directD < 3.4);
-    if (atk.type === 'pounce' || atk.type === 'dive') {
+      (atk.type === 'swipe' && directD < 3.1) || (atk.type === 'bite' && directD < 3.4) ||
+      (atk.type === 'lunge' && directD < 2.6);
+    if (atk.type === 'pounce' || atk.type === 'dive' || atk.type === 'lunge') {
       // 飛びかかった体は、着地点にそのまま残る。元の位置へ戻らない
       b.pos.copy(atk.target);
       clampArena(b.pos);
     }
     if (hit) {
-      damagePlayer(atk.damage, atk.from, atk.label ? atk.label.replace('！', 'を受けた！') : '攻撃を受けた！');
+      var landed = damagePlayer(atk.damage, atk.from, '');
       if (atk.type === 'pounce') b.attackCd = Math.max(b.attackCd, .85);
-      if (selectedBoss.id === 'snake' && atk.type === 'bite' && p.hp > 0 && p.iframe <= 0) {
+      if (landed && p.hp > 0 && atk.type === 'lunge') {
+        // 飛びかかり噛みつきが決まったら、体を巻き付けて締め上げる
+        b.attack = null;
+        startSeq('constrict');
+        showMsg('巻き付かれた！連打で振りほどけ', 1.6);
+        return;
+      }
+      if (landed && p.hp > 0 && atk.type === 'pounce') {
+        // 飛びかかりが決まったら、押さえ込んで噛みつき続ける
+        b.attack = null;
+        startSeq('catGrapple');
+        showMsg('押さえ込まれた！連打で振りほどけ', 1.6);
+        return;
+      }
+      if (selectedBoss.id === 'snake' && atk.type === 'bite' && landed && p.hp > 0) {
         p.slow = 2.2;
         showMsg('毒で動きが鈍った', 1.1);
       }
@@ -811,6 +845,76 @@
       showMsg('飛びかかりを躱した！死角へ', 1.2);
     }
     b.attack = null;
+  }
+
+  // 連撃・拘束などの複数段攻撃。予備動作の後に判定が来る
+  function startSeq(kind) {
+    var b = S.boss;
+    if (kind === 'talon') b.seq = { kind: kind, t: 0, hits: 3, nextAt: .62 };
+    else if (kind === 'catCombo') b.seq = { kind: kind, t: 0, hits: 3, nextAt: .62 };
+    else if (kind === 'constrict') { b.seq = { kind: kind, t: 0, nextTick: .55 }; S.player.grapple = { taps: 0, kind: kind }; }
+    else if (kind === 'catGrapple') { b.seq = { kind: kind, t: 0, nextTick: .75 }; S.player.grapple = { taps: 0, kind: kind }; }
+    b.attack = null;
+  }
+  function endSeq(released) {
+    var b = S.boss, p = S.player;
+    var wasGrapple = !!p.grapple;
+    b.seq = null; p.grapple = null;
+    b.attackCd = Math.max(b.attackCd, wasGrapple ? 1.8 : 1.45);
+    if (released && wasGrapple) {
+      p.stun = Math.max(p.stun, .25);
+      showMsg('振りほどいた！', 1.1);
+      beep(700, .2, 'triangle', .09, 1200);
+    }
+  }
+  function grappleDamage(dmg) {
+    var p = S.player;
+    p.hp = Math.max(0, p.hp - dmg);
+    popText('-' + dmg, false);
+    p.stealth = false; p.stillT = 0;
+    beep(120, .2, 'sawtooth', .1, 60);
+    if (p.hp <= 0) { endSeq(false); finishHunt(false, false); }
+    updateHUD();
+  }
+  function seqHit(dmg, radius) {
+    var b = S.boss, p = S.player;
+    if (dist2D(p.pos, b.pos) > radius) return;
+    if (selectedFrog.id === 'hiki' && S.time <= p.parryUntil) {
+      p.parryUntil = -1; S.parries++;
+      b.hp = Math.max(0, b.hp - 20); S.damageDealt += 20; b.flash = .2;
+      popText('毒パリィ 20', true);
+      showMsg('膨らんで毒で反撃！', 1.2);
+      endSeq(false);
+      if (b.hp <= 0) finishHunt(true, false);
+      updateHUD();
+      return;
+    }
+    damagePlayer(dmg, b.pos, '');
+  }
+  function updateSeq(dt) {
+    var b = S.boss, p = S.player, seq = b.seq;
+    seq.t += dt;
+    if (seq.kind === 'talon' || seq.kind === 'catCombo') {
+      b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * .55);
+      if (seq.hits > 0 && seq.t >= seq.nextAt) {
+        seq.hits--; seq.nextAt += .34;
+        seqHit(seq.kind === 'talon' ? 9 : 11, seq.kind === 'talon' ? 2.7 : 3.2);
+        beep(seq.kind === 'talon' ? 1300 : 500, .12, 'sawtooth', .06, 200);
+        if (!b.seq) return;
+      }
+      if (seq.t > 1.62) endSeq(false);
+      return;
+    }
+    // 拘束中：カエルは敵の正面に引き寄せられ、10回タップで脱出
+    var holdDist = seq.kind === 'constrict' ? 1.55 : 1.95;
+    var hold = new THREE.Vector3(b.pos.x + Math.sin(b.facing) * holdDist, 0, b.pos.z + Math.cos(b.facing) * holdDist);
+    clampArena(hold);
+    p.pos.lerp(hold, 1 - Math.pow(.0001, dt));
+    p.stealth = false; p.stillT = 0;
+    if (seq.t >= seq.nextTick) {
+      if (seq.kind === 'constrict') { seq.nextTick += .55; grappleDamage(4); }
+      else { seq.nextTick += .75; grappleDamage(7); }
+    }
   }
 
   function moveBossToward(target, speed, dt) {
@@ -840,7 +944,7 @@
         b.attack = null;
         b.attackCd = Math.min(b.attackCd, .3);
         b.lastKnown.copy(p.pos);
-        showMsg('視認された！混乱から発見へ', 1.3);
+        markState('!');
         beep(selectedBoss.id === 'crow' ? 1500 : selectedBoss.id === 'cat' ? 880 : 240, .28, 'sawtooth', .07, 180);
         return;
       }
@@ -848,6 +952,7 @@
       if (b.confusedT <= 0) {
         b.state = 'alert'; b.alertT = 6; b.stateT = 0;
         beginSearchAround(b.lastKnown);
+        markState('?');
         showMsg(selectedBoss.name + 'の混乱が解けた', 1.1);
       }
       return;
@@ -863,7 +968,6 @@
     if (heard && b.state !== 'discovered' && S.time - (b.lastHeardAt || -9) > 1.2) {
       b.lastHeardAt = S.time;
       alertBoss(angleTo(b.pos, p.pos));
-      showMsg('物音に気付いた。こちらを見ている', 1.1);
     }
 
     if (b.state === 'discovered') {
@@ -872,12 +976,13 @@
         b.state = 'alert'; b.alertT = 7; b.stateT = 0;
         b.lookAngle = b.facing;
         beginSearchAround(b.lastKnown);
-        showMsg('見失った。警戒している', 1.3);
+        markState('?');
       } else {
         b.alertT += dt;
         if (b.alertT > 5 && d > selectedBoss.vision) {
           b.state = 'alert'; b.alertT = 6; b.stateT = 0;
           beginSearchAround(b.lastKnown);
+          markState('?');
         }
       }
     } else if (b.state === 'alert') {
@@ -901,7 +1006,9 @@
     b.attackCd -= dt;
     if (b.state !== 'discovered' && b.stuckT > 0) b.stuckT = Math.max(0, b.stuckT - dt);
     if (b.flash > 0) b.flash -= dt;
+    if (b.markT > 0) { b.markT -= dt; if (b.markT <= 0) el('ah-mark').style.display = 'none'; }
     if (b.attack && S.time >= b.attack.hitAt) resolveBossAttack();
+    if (b.seq) { updateSeq(dt); return; }
     if (S.mode !== 'hunt') return;
 
     var d = dist2D(p.pos, b.pos);
@@ -912,7 +1019,7 @@
       if (b.attackCd <= 0 && !b.attack) {
         var a = Math.random() * Math.PI * 2;
         var target = b.pos.clone().add(new THREE.Vector3(Math.sin(a) * 3, 0, Math.cos(a) * 3));
-        startBossAttack('confused', .45, selectedBoss.id === 'cat' ? 24 : selectedBoss.id === 'snake' ? 18 : 13, 1.7, target, '闇雲に攻撃している！');
+        startBossAttack('confused', .45, selectedBoss.id === 'cat' ? 24 : selectedBoss.id === 'snake' ? 18 : 13, 1.7, target, '');
         b.attackCd = 1.15;
       }
       return;
@@ -968,6 +1075,7 @@
       if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') updateCrowFlight(dt);
       return;
     }
+    if (b.seq) return;
     if (b.stuckT > 0) { b.stuckT -= dt; return; }
     // 向いていない方向へは攻撃しない。まず生き物の速度で向き直る
     var attackGate = selectedBoss.id === 'snake' ? 1.2 : .75;
@@ -988,10 +1096,15 @@
       return;
     }
     if (b.flyPhase === 'fly') { updateCrowFlight(dt); return; }
-    if (d > 2.35) {
+    if (d > 2.6) {
       moveBossToward(p.pos, 3.1, dt);
+    } else if (Math.random() < .42) {
+      // 羽をバタバタさせて少し浮き上がり、足で3連撃
+      startSeq('talon');
+      b.attackCd = 2.1;
+      beep(1500, .3, 'sawtooth', .05, 900);
     } else {
-      startBossAttack('peck', .48, 14, 1.55, p.pos, 'つつきが来る！');
+      startBossAttack('peck', .48, 14, 1.55, p.pos, '');
       b.attackCd = 1.25;
     }
   }
@@ -1004,7 +1117,7 @@
     moveBossToward(target, 5.2, dt);
     b.facing = turnToward(b.facing, angleTo(b.pos, p.pos), dt * selectedBoss.turn * 1.2);
     if (b.flyT > 2.4 && !b.attack && Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing)) < .8) {
-      startBossAttack('dive', .72, 22, 1.9, p.pos, '急降下！横へ跳べ');
+      startBossAttack('dive', .72, 22, 1.9, p.pos, '');
       b.attackCd = 2.6;
       b.flyPhase = 'ground';
       b.flyT = 0;
@@ -1012,20 +1125,28 @@
   }
   function updateSnake(dt, d) {
     var p = S.player, b = S.boss;
-    if (d > 3.1) {
+    if (d > 5.4) {
       moveBossToward(p.pos, 2.65, dt);
+    } else if (d > 3.4) {
+      // 大きく体を引いて飛びかかる噛みつき。決まれば巻き付き拘束へ
+      startBossAttack('lunge', .85, 20, 2.0, p.pos, '');
+      b.attackCd = 2.4;
     } else {
-      startBossAttack('bite', .58, 20, 1.8, p.pos, '首を持ち上げた！噛みつく');
+      startBossAttack('bite', .58, 20, 1.8, p.pos, '');
       b.attackCd = 1.7;
     }
   }
   function updateCat(dt, d) {
     var p = S.player, b = S.boss;
-    if (d <= 2.9) {
-      startBossAttack('swipe', .42, 24, 1.9, p.pos, '爪薙ぎ払い！');
+    if (d <= 3.1 && Math.random() < .42) {
+      // 体を引いて両手を上げ、3連撃
+      startSeq('catCombo');
+      b.attackCd = 2.1;
+    } else if (d <= 2.9) {
+      startBossAttack('swipe', .42, 24, 1.9, p.pos, '');
       b.attackCd = 1.35;
     } else if (d >= 4.2 && d <= 9.5) {
-      startBossAttack('pounce', .68, 34, 2.15, p.pos, '低く構えた。飛びかかる！');
+      startBossAttack('pounce', .68, 34, 2.15, p.pos, '');
       b.attackCd = 2.2;
     } else {
       moveBossToward(p.pos, 4.35, dt);
@@ -1071,7 +1192,7 @@
     }
 
     // 長押しで鳴き声
-    if (p.stun <= 0 && inp.down && !inp.croaked && inp.maxDist < 20 && performance.now() - inp.startT > 560) {
+    if (p.stun <= 0 && !p.grapple && inp.down && !inp.croaked && inp.maxDist < 20 && performance.now() - inp.startT > 560) {
       inp.croaked = true;
       croak();
     }
@@ -1087,7 +1208,7 @@
         emitVibration(p.pos, 2);
         beep(150, .1, 'sine', .05, 80);
       }
-    } else if (inputMag > .12 && p.stun <= 0) {
+    } else if (inputMag > .12 && p.stun <= 0 && !p.grapple) {
       var toward = towardBoss();
       var right = new THREE.Vector3(-toward.z, 0, toward.x);
       var move = new THREE.Vector3()
@@ -1115,8 +1236,9 @@
       p.knock.multiplyScalar(Math.pow(.0015, dt));
     }
 
-    // ボスとのめり込み防止
+    // ボスとのめり込み防止（拘束中は敵の正面に保持される）
     var d = dist2D(p.pos, S.boss.pos);
+    if (p.grapple) d = 99;
     var minD = selectedBoss.radius + .55;
     if (d < minD && d > .001) {
       var away = new THREE.Vector3().subVectors(p.pos, S.boss.pos); away.y = 0; away.normalize();
@@ -1171,7 +1293,7 @@
       jumpH = Math.sin(jt * Math.PI) * (selectedFrog.id === 'tono' ? 1.7 : 1.05);
     }
     var bob = p.moving ? Math.abs(Math.sin(t * 11)) * .12 : Math.sin(t * 2.4) * .035;
-    playerMesh.position.set(p.pos.x + (p.stun > 0 ? Math.sin(t * 55) * .045 : 0), jumpH + bob, p.pos.z);
+    playerMesh.position.set(p.pos.x + ((p.stun > 0 || p.grapple) ? Math.sin(t * 55) * .045 : 0), jumpH + bob, p.pos.z);
     playerMesh.rotation.y = angleTo(p.pos, b.pos);
     // 仰け反り。受けた直後に大きく反って、硬直が解ける頃に戻る
     playerMesh.rotation.x = p.flinch > 0 ? -Math.sin(clamp(p.flinch / .55, 0, 1) * Math.PI) * .6 : 0;
@@ -1208,6 +1330,9 @@
 
     // ボス
     var bossY = 0;
+    if (selectedBoss.id === 'crow' && b.seq && b.seq.kind === 'talon') {
+      bossY = .9 * Math.sin(clamp(b.seq.t / 1.62, 0, 1) * Math.PI);
+    }
     if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') bossY = 3.4 + Math.sin(t * 3) * .25;
     if (selectedBoss.id === 'crow' && b.flyPhase === 'landing') bossY = 3.4 * Math.max(0, 1 - (b.landT || 0));
     if (b.attack && b.attack.type === 'dive') {
@@ -1215,6 +1340,16 @@
       bossY = 3.4 * (1 - dp);
       bossMesh.position.lerpVectors(b.attack.from, b.attack.target, dp);
       bossMesh.position.y = bossY;
+    } else if (b.attack && b.attack.type === 'lunge') {
+      var lp2 = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
+      if (lp2 > .72) {
+        var sp = (lp2 - .72) / .28;
+        bossMesh.position.lerpVectors(b.attack.from, b.attack.target, sp);
+        bossMesh.position.y = Math.sin(sp * Math.PI) * .35;
+      } else {
+        // 大きく体を引く溜め
+        bossMesh.position.set(b.pos.x, 0, b.pos.z);
+      }
     } else if (b.attack && b.attack.type === 'pounce') {
       var pp = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
       if (pp > .45) {
@@ -1279,6 +1414,18 @@
     var look = b.pos.clone(); look.y = selectedBoss.id === 'cat' ? 1.35 : 1.0;
     look.lerp(p.pos, .22);
     camera.lookAt(look);
+
+    // 認識マークを敵の頭の上に置く
+    if (b.markT > 0) {
+      var headY = selectedBoss.id === 'cat' ? 2.75 : selectedBoss.id === 'crow' ? 2.45 : 1.9;
+      var proj = new THREE.Vector3(bossMesh.position.x, bossMesh.position.y + headY, bossMesh.position.z).project(camera);
+      var mark = el('ah-mark');
+      mark.style.left = ((proj.x * .5 + .5) * window.innerWidth) + 'px';
+      mark.style.top = ((-proj.y * .5 + .5) * window.innerHeight) + 'px';
+      mark.style.opacity = clamp(b.markT / .35, 0, 1);
+      var pop = 1 + Math.max(0, b.markT - .8) * 2.2;
+      mark.style.fontSize = Math.round(44 * pop) + 'px';
+    }
   }
 
   function animateBossModel(t, dt, preview) {
@@ -1290,17 +1437,47 @@
       var anting = state === 'unaware';
       var turnVel = preview ? 0 : (S.boss.turnVel || 0);
       var hopping = !flying && Math.abs(turnVel) > .35;
-      var flap = flying ? Math.sin(t * 13) * .85 : anting ? .55 + Math.sin(t * 2.2) * .12
+      var talonSeq = !preview && S.boss.seq && S.boss.seq.kind === 'talon' ? S.boss.seq : null;
+      var flap = flying ? Math.sin(t * 13) * .85 : talonSeq ? Math.sin(t * 26) * .95
+        : anting ? .55 + Math.sin(t * 2.2) * .12
         : hopping ? .3 + Math.abs(Math.sin(t * 15)) * .35 : Math.sin(t * 3) * .08;
       u.wingL.rotation.z = .18 + flap + clamp(turnVel * .05, -.18, .18);
       u.wingR.rotation.z = -.18 - flap + clamp(turnVel * .05, -.18, .18);
-      if (u.head) u.head.position.y = anting ? 1.25 + Math.abs(Math.sin(t * 5)) * .18
-        : hopping ? 1.62 + Math.sin(t * 15) * .07 : 1.62;
+      if (u.head) {
+        u.head.position.y = anting ? 1.25 + Math.abs(Math.sin(t * 5)) * .18
+          : hopping ? 1.62 + Math.sin(t * 15) * .07 : 1.62;
+        u.head.position.z = .9;
+        u.head.rotation.x = 0;
+        // つつく前は少し頭を引いて溜め、最後に一気に突き出す
+        var peckAtk = !preview && S.boss.attack && S.boss.attack.type === 'peck' ? S.boss.attack : null;
+        if (peckAtk) {
+          var pp2 = clamp((S.time - peckAtk.startAt) / (peckAtk.hitAt - peckAtk.startAt), 0, 1);
+          if (pp2 < .7) {
+            var pull = Math.sin(pp2 / .7 * Math.PI * .5);
+            u.head.position.z = .9 - pull * .36;
+            u.head.position.y = 1.62 + pull * .14;
+            u.head.rotation.x = -.3 * pull;
+          } else {
+            var thrust = (pp2 - .7) / .3;
+            u.head.position.z = .54 + thrust * thrust * .85;
+            u.head.position.y = 1.76 - thrust * .5;
+            u.head.rotation.x = -.3 + thrust * .75;
+          }
+        }
+      }
+      if (u.legs) {
+        u.legs.forEach(function (leg, li) {
+          // 足3連撃：浮き上がった体から左右の脚を交互に蹴り出す
+          leg.rotation.x = talonSeq && talonSeq.t > .5
+            ? -Math.max(0, Math.sin((talonSeq.t - .5) * 18.5 + li * Math.PI)) * 1.15
+            : talonSeq ? Math.sin(t * 26 + li * Math.PI) * .25 : 0;
+        });
+      }
       if (u.lowerBeak) u.lowerBeak.rotation.x = Math.PI / 2.05 + (state === 'discovered' ? Math.abs(Math.sin(t * 7)) * .22 : 0);
     }
     if (selectedBoss.id === 'snake' && u.segments) {
       var snakeTurn = preview ? 0 : (S.boss.turnVel || 0);
-      var biteAtk = !preview && S.boss.attack && S.boss.attack.type === 'bite' ? S.boss.attack : null;
+      var biteAtk = !preview && S.boss.attack && (S.boss.attack.type === 'bite' || S.boss.attack.type === 'lunge') ? S.boss.attack : null;
       var biteP = biteAtk ? clamp((S.time - biteAtk.startAt) / (biteAtk.hitAt - biteAtk.startAt), 0, 1) : 0;
       // 飛びかかる前はS字に上半身を持ち上げ、最後に一気に伸びる
       var coil = biteAtk ? Math.sin(Math.min(biteP / .72, 1) * Math.PI * .5) : 0;
@@ -1309,8 +1486,18 @@
       var waveAmp = state === 'unaware' ? .34 : .46;
       // 体は頭を軸に回さない。頭の向きから一節ずつ遅れて曲がる曲線として組み立てる。
       // 振り返る時は前半身が先に新しい向きへ曲がり、後半身は元の場所に残ってからついてくる。
+      var constrictSeq = !preview && S.boss.seq && S.boss.seq.kind === 'constrict' ? S.boss.seq : null;
       var curveX = 0, curveZ = 0;
       u.segments.forEach(function (seg, i) {
+        if (constrictSeq) {
+          // カエルの周りに体を巻き付けて締め上げる
+          var ca = i * .58 + Math.sin(t * 6) * .05;
+          var cr = 1.02 - Math.min(i, 10) * .012;
+          seg.position.set(Math.sin(ca) * cr, .22 + (i % 3) * .2 + Math.sin(t * 7 + i) * .03, 1.55 + Math.cos(ca) * cr);
+          seg.rotation.y = ca + Math.PI / 2;
+          seg.rotation.z = Math.sin(t * 7 + i) * .12;
+          return;
+        }
         var frac = i / (u.segments.length - 1);
         var phase = t * waveSpeed - i * .62;
         if (i > 0) {
@@ -1337,7 +1524,11 @@
           + (coil > 0 && i < 13 ? Math.cos(i * .72) * .45 * coil : 0);
         seg.rotation.z = Math.sin(phase) * .08;
       });
-      if (u.head) {
+      if (u.head && constrictSeq) {
+        u.head.position.set(Math.sin(t * 5) * .12, .95 + Math.sin(t * 6) * .06, 2.15);
+        u.head.rotation.x = .35;
+        u.head.rotation.y = Math.sin(t * 5) * .2;
+      } else if (u.head) {
         var raise = state === 'discovered' ? .34 : state === 'alert' ? .22 : .1;
         if (biteAtk) raise = .35 + coil * 1.15 * (1 - strike) + strike * .25;
         u.head.position.set(
@@ -1358,6 +1549,8 @@
       var pounceP = pounceAtk ? clamp((S.time - pounceAtk.startAt) / (pounceAtk.hitAt - pounceAtk.startAt), 0, 1) : 0;
       var crouching = pounceAtk && pounceP < .45;
       var swipeAtk = !preview && S.boss.attack && S.boss.attack.type === 'swipe' ? S.boss.attack : null;
+      var comboSeq = !preview && S.boss.seq && S.boss.seq.kind === 'catCombo' ? S.boss.seq : null;
+      var grappleSeq = !preview && S.boss.seq && S.boss.seq.kind === 'catGrapple' ? S.boss.seq : null;
       var swipeP = swipeAtk ? clamp((S.time - swipeAtk.startAt) / (swipeAtk.hitAt - swipeAtk.startAt), 0, 1) : 0;
       var gait = state === 'discovered' ? 10.5 : state === 'alert' ? 6.5 : 2.4;
       var stride = state === 'discovered' ? .58 : state === 'alert' ? .42 : .12;
@@ -1372,6 +1565,19 @@
         } else if (pounceAtk && pounceP >= .45) {
           // 空中では前足を前へ伸ばし、後ろ足は蹴ったまま後ろへ流れる
           leg.rotation.x = i < 2 ? -1.05 : .85;
+        } else if (comboSeq && i < 2) {
+          if (comboSeq.t < .62) {
+            // 体を引いて両手を顔の横まで上げる
+            var raiseP2 = comboSeq.t / .62;
+            leg.rotation.x = -2.3 * (raiseP2 * raiseP2 * (3 - 2 * raiseP2));
+          } else {
+            // 左右交互に振り下ろす3連撃
+            var swingPhase = (comboSeq.t - .62) * 18.5 + i * Math.PI;
+            leg.rotation.x = -2.3 + Math.max(0, Math.sin(swingPhase)) * 1.9;
+          }
+        } else if (grappleSeq && i < 2) {
+          // 前足で押さえ込む
+          leg.rotation.x = -1.25 + Math.sin(t * 9 + i * Math.PI) * .12;
         } else if (swipeAtk && i === 1) {
           if (swipeP < .7) {
             // 猫パンチの前は、前腕を顔の横辺りまで持ち上げる
@@ -1387,13 +1593,14 @@
           var phase = (i === 0 || i === 3) ? 0 : Math.PI;
           leg.rotation.x = Math.sin(t * gait + phase) * stride;
         }
-        leg.rotation.z = swipeAtk && i === 1 ? .42 * Math.sin(Math.min(swipeP / .7, 1) * Math.PI * .5) : pivoting ? clamp(catTurn * .04, -.14, .14) : 0;
+        leg.rotation.z = comboSeq && i < 2 ? (i === 0 ? -.4 : .4) * Math.sin(Math.min(comboSeq.t / .62, 1) * Math.PI * .5) : swipeAtk && i === 1 ? .42 * Math.sin(Math.min(swipeP / .7, 1) * Math.PI * .5) : pivoting ? clamp(catTurn * .04, -.14, .14) : 0;
       });
       var bob = Math.abs(Math.sin(t * gait)) * (state === 'discovered' ? .09 : .04);
       var crouchY = crouching ? -.34 : state === 'alert' ? -.13 : 0;
       var breathe = Math.sin(t * 2.1) * .018;
+      var pullBack = comboSeq && comboSeq.t < .62 ? -.3 * Math.sin(comboSeq.t / .62 * Math.PI * .5) : 0;
       if (u.body) {
-        u.body.position.set(Math.sin(t * gait) * .045, 1.05 + bob + crouchY, -.15);
+        u.body.position.set(Math.sin(t * gait) * .045, 1.05 + bob + crouchY, -.15 + pullBack);
         u.body.rotation.z = Math.sin(t * gait) * .045;
         u.body.rotation.x = crouching ? .12 : Math.sin(t * gait * .5) * .025;
         u.body.scale.set(.92 + breathe, .82 + breathe, 1.65);
@@ -1419,8 +1626,10 @@
         });
       }
       if (u.head) {
-        u.head.position.set(0, 1.72 - bob * .45 + crouchY * .55, 1.28 + (crouching ? .08 : 0));
-        u.head.rotation.x = crouching ? .18 : Math.sin(t * gait) * .035;
+        // 押さえ込み中は繰り返し噛みつく。3連撃の溜めでは頭も引く
+        var biteThrust = grappleSeq ? Math.max(0, Math.sin(grappleSeq.t * 8.38)) * .38 : 0;
+        u.head.position.set(0, 1.72 - bob * .45 + crouchY * .55 - (grappleSeq ? .35 : 0), 1.28 + (crouching ? .08 : 0) + pullBack + biteThrust);
+        u.head.rotation.x = grappleSeq ? .45 : crouching ? .18 : Math.sin(t * gait) * .035;
         u.head.rotation.z = state === 'unaware' ? Math.sin(t * 1.8) * .12 : clamp(-catTurn * .05, -.18, .18);
         u.head.rotation.y = clamp(catTurn * .1, -.35, .35)
           + (state === 'alert' ? Math.sin(t * 1.9) * .16 : 0);
@@ -1444,7 +1653,8 @@
     var stateText = { unaware: '未発見', alert: '警戒', discovered: '発見', confused: '混乱' }[S.boss.state];
     el('ah-state').textContent = stateText + (S.player.stun > 0 ? ' ／ 硬直' : '') + (S.player.stealth ? ' ／ ステルス' : '') + (S.player.muddy > 0 ? ' ／ 泥まみれ' : '');
     var prompt = '';
-    if (S.boss.state === 'unaware') prompt = '気付かれていない。今の攻撃はクリティカル';
+    if (S.player.grapple) prompt = '連打で振りほどけ！ あと' + (10 - S.player.grapple.taps) + '回';
+    else if (S.boss.state === 'unaware') prompt = '気付かれていない。今の攻撃はクリティカル';
     else if (S.boss.state === 'alert') prompt = '警戒中。視界の外から狙え';
     else if (S.boss.state === 'confused') prompt = '混乱中。流れ弾に注意';
     else if (selectedBoss.id === 'cat') prompt = '飛びかかりを躱して死角へ';
@@ -1456,6 +1666,7 @@
   function finishHunt(won, quit) {
     if (!S || S.mode !== 'hunt') return;
     S.mode = 'result';
+    el('ah-mark').style.display = 'none';
     el('ah-touch').classList.add('ah-hidden');
     el('ah-stick').style.display = 'none';
     var score;

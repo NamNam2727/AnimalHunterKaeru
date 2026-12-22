@@ -369,30 +369,35 @@
       tail.rotation.x = -.2;
       g.add(tail);
     }
-    // 脚：鱗状の節と、指ごとに分かれた爪
+    // 脚：鱗状の節と、指ごとに分かれた爪。足攻撃で振れるよう付け根を軸にグループ化
+    var crowLegs = [];
     [-1, 1].forEach(function (side) {
-      var thigh = shaped(.2, featherMat, .8, 1.25, .95, side * .3, .62, .3, function (x, y, z) { return [x, y, z]; });
-      g.add(thigh);
+      var leg = new THREE.Group();
+      leg.position.set(side * .3, .62, .3);
+      var thigh = shaped(.2, featherMat, .8, 1.25, .95, 0, 0, 0, function (x, y, z) { return [x, y, z]; });
+      leg.add(thigh);
       for (var s2 = 0; s2 < 4; s2++) {
-        var ring = mesh(new THREE.CylinderGeometry(.052 - s2 * .004, .055 - s2 * .004, .13, 12), darkMat, side * .3, .42 - s2 * .12, .3);
-        g.add(ring);
+        var ring = mesh(new THREE.CylinderGeometry(.052 - s2 * .004, .055 - s2 * .004, .13, 12), darkMat, 0, -.2 - s2 * .12, 0);
+        leg.add(ring);
       }
       for (var t = -1; t <= 1; t++) {
         for (var seg2 = 0; seg2 < 3; seg2++) {
           var toe = mesh(new THREE.CylinderGeometry(.03 - seg2 * .006, .034 - seg2 * .006, .17, 9), darkMat,
-            side * .3 + t * (.1 + seg2 * .075), .055, .44 + seg2 * .14);
+            t * (.1 + seg2 * .075), -.565, .14 + seg2 * .14);
           toe.rotation.x = Math.PI / 2.15; toe.rotation.z = t * .38;
-          g.add(toe);
+          leg.add(toe);
         }
-        var claw = mesh(new THREE.ConeGeometry(.032, .26, 9), mat(0x060607, { roughness: .18 }), side * .3 + t * .3, .04, .92);
+        var claw = mesh(new THREE.ConeGeometry(.032, .26, 9), mat(0x060607, { roughness: .18 }), t * .3, -.58, .62);
         claw.rotation.x = Math.PI / 1.85; claw.rotation.z = t * .3;
-        g.add(claw);
+        leg.add(claw);
       }
-      var backToe = mesh(new THREE.CylinderGeometry(.028, .034, .3, 9), darkMat, side * .3, .05, .14);
+      var backToe = mesh(new THREE.CylinderGeometry(.028, .034, .3, 9), darkMat, 0, -.57, -.16);
       backToe.rotation.x = -Math.PI / 2.2;
-      g.add(backToe);
+      leg.add(backToe);
+      crowLegs.push(leg);
+      g.add(leg);
     });
-    g.userData = { wingL: wingL, wingR: wingR, head: head, lowerBeak: lowerBeak, body: body };
+    g.userData = { wingL: wingL, wingR: wingR, head: head, lowerBeak: lowerBeak, body: body, legs: crowLegs };
     return g;
   }
 
