@@ -1005,7 +1005,7 @@
       showMsg('くちばしが地面に刺さった！今だ', 1.4);
     } else if (atk.type === 'pounce') {
       b.attackCd = Math.max(b.attackCd, .85);
-      showMsg('飛びかかりを躱した！死角へ', 1.2);
+      showMsg('躱した！', .8);
     }
     b.attack = null;
   }
