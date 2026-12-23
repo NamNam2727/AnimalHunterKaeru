@@ -115,7 +115,7 @@
   ].join('\n');
 
   var scene, camera, renderer, clock;
-  var env = null, playerMesh = null, bossMesh = null, windRing = null;
+  var env = null, playerMesh = null, bossMesh = null, windRing = null, venomMesh = null;
   var selectedFrog = FROGS[0], selectedBoss = BOSSES[0];
   var S = null;
   var audioCtx = null;
@@ -503,7 +503,18 @@
   }
   function showSelect() { showFrogSelect(); }
 
+  function clearVenomPuddles() {
+    if (!S || !S.venomPuddles) return;
+    S.venomPuddles.forEach(function (pud) {
+      scene.remove(pud.mesh);
+      if (pud.mesh.geometry) pud.mesh.geometry.dispose();
+      if (pud.mesh.material) pud.mesh.material.dispose();
+    });
+    S.venomPuddles = [];
+    if (venomMesh) venomMesh.visible = false;
+  }
   function startHunt() {
+    clearVenomPuddles();
     scoreSent = false;
     makeEntities();
     var bossFacing = selectedBoss.id === 'crow' ? 2.5 : selectedBoss.id === 'snake' ? -2.2 : 2.9;
@@ -734,7 +745,7 @@
     if (S.player.grapple) S.player.grapple = null;
     b.state = 'discovered'; b.stateT = 0; b.confusedT = 0;
     b.lastKnown.copy(S.player.pos);
-    b.facing = angleTo(b.pos, S.player.pos);
+    // 向きは一瞬で合わせない。溜めの間に生き物の速度で、吐く先へ向き直る
     startBossAttack('venom', .8, 14, 2.6, S.player.pos, '');
     b.attackCd = 2.2;
     showMsg('ヘビが毒液を吐いた！', 1.6);
@@ -749,7 +760,7 @@
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(pos.x, .04, pos.z);
     scene.add(mesh);
-    S.venomPuddles.push({ pos: pos.clone(), mesh: mesh, life: 12, tick: 0 });
+    S.venomPuddles.push({ pos: pos.clone(), mesh: mesh, life: 12, tick: .5 });
   }
   function updateVenomPuddles(dt) {
     if (!S.venomPuddles) return;
@@ -1289,6 +1300,9 @@
       b.facing = turnToward(b.facing, toPlayer, dt * turnSpeed);
     }
     if (b.attack) {
+      if (b.attack.type === 'venom') {
+        b.facing = turnToward(b.facing, angleTo(b.pos, b.attack.target), dt * selectedBoss.turn);
+      }
       if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') updateCrowFlight(dt);
       return;
     }
@@ -1693,6 +1707,32 @@
       windRing.scale.set(pulse, pulse, 1);
       windRing.material.opacity = .24 + Math.abs(Math.sin(t * 7)) * .18;
     }
+    // 毒液は目に見える形で飛んでいく。着弾した所にダメージ床ができる
+    if (!venomMesh) {
+      venomMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(.34, 18, 14),
+        new THREE.MeshStandardMaterial({ color: 0x7ee83a, transparent: true, opacity: .85, roughness: .2, emissive: 0x2a6600 }));
+      venomMesh.castShadow = true;
+      scene.add(venomMesh);
+    }
+    var venomAtk = b.attack && b.attack.type === 'venom' ? b.attack : null;
+    if (venomAtk) {
+      var vp = clamp((S.time - venomAtk.startAt) / (venomAtk.hitAt - venomAtk.startAt), 0, 1);
+      if (vp > .52) {
+        var vf = (vp - .52) / .48;
+        var vFrom = new THREE.Vector3(
+          b.pos.x + Math.sin(b.facing) * 1.1, 2.5, b.pos.z + Math.cos(b.facing) * 1.1);
+        venomMesh.visible = true;
+        venomMesh.position.lerpVectors(vFrom, venomAtk.target, vf);
+        venomMesh.position.y = 2.5 * (1 - vf) + Math.sin(vf * Math.PI) * 1.1 + .15;
+        venomMesh.scale.set(1, .75, 1.35);
+        venomMesh.rotation.y = angleTo(b.pos, venomAtk.target);
+      } else {
+        venomMesh.visible = false;
+      }
+    } else {
+      venomMesh.visible = false;
+    }
     animateBossModel(t, dt, false);
 
     // カメラ：常にボス側を向く。操作なし
@@ -1806,10 +1846,14 @@
     if (selectedBoss.id === 'snake' && u.segments) {
       var snakeTurn = preview ? 0 : (S.boss.turnVel || 0);
       var biteAtk = !preview && S.boss.attack && (S.boss.attack.type === 'bite' || S.boss.attack.type === 'lunge' || S.boss.attack.type === 'venom') ? S.boss.attack : null;
+      var isVenom = biteAtk && biteAtk.type === 'venom';
       var biteP = biteAtk ? clamp((S.time - biteAtk.startAt) / (biteAtk.hitAt - biteAtk.startAt), 0, 1) : 0;
-      // 飛びかかる前はS字に上半身を持ち上げ、最後に一気に伸びる
-      var coil = biteAtk ? Math.sin(Math.min(biteP / .72, 1) * Math.PI * .5) : 0;
-      var strike = biteAtk && biteP > .72 ? (biteP - .72) / .28 : 0;
+      // 飛びかかる前はS字に上半身を持ち上げ、最後に一気に伸びる。
+      // 毒吐きは噛みつきではないので、頭を持ち上げて少しだけ前に出して吐く
+      var coil = biteAtk ? Math.sin(Math.min(biteP / (isVenom ? .52 : .72), 1) * Math.PI * .5) : 0;
+      var strike = biteAtk && biteP > (isVenom ? .52 : .72)
+        ? (biteP - (isVenom ? .52 : .72)) / (isVenom ? .48 : .28) : 0;
+      if (isVenom) strike *= .22;
       var waveSpeed = (state === 'discovered' ? 8.5 : state === 'alert' ? 5.2 : 2.2) * BOSS_SPEED;
       var waveAmp = state === 'unaware' ? .34 : .46;
       // 体は頭を軸に回さない。頭の向きから一節ずつ遅れて曲がる曲線として組み立てる。
@@ -1868,7 +1912,7 @@
         u.head.rotation.z = Math.sin(t * waveSpeed) * .06;
       }
       if (u.tongue) u.tongue.visible = Math.sin(t * 3.1) > .25 && !biteAtk;
-      if (u.jaw) u.jaw.position.y = biteAtk ? .1 - strike * .22 : state === 'discovered' ? .02 : .1;
+      if (u.jaw) u.jaw.position.y = isVenom ? .1 - Math.max(0, biteP - .45) * .45 : biteAtk ? .1 - strike * .22 : state === 'discovered' ? .02 : .1;
     }
     if (selectedBoss.id === 'cat' && u.legs) {
       var catTurn = preview ? 0 : (S.boss.turnVel || 0);
@@ -1927,15 +1971,20 @@
       var crouchY = crouching ? -.34 : state === 'alert' ? -.13 : 0;
       var breathe = Math.sin(t * 2.1) * .018;
       var pullBack = comboSeq && comboSeq.t < .62 ? -.3 * Math.sin(comboSeq.t / .62 * Math.PI * .5) : 0;
+      var enraged = !preview && catEnraged();
+      var puff = enraged ? 1.14 : 1;
       if (u.body) {
         u.body.position.set(Math.sin(t * gait) * .045, 1.05 + bob + crouchY, -.15 + pullBack);
         u.body.rotation.z = Math.sin(t * gait) * .045;
         u.body.rotation.x = crouching ? .12 : Math.sin(t * gait * .5) * .025;
-        u.body.scale.set(.92 + breathe, .82 + breathe, 1.65);
+        // 毛を逆立てる膨らみは、元の細長い胴体の形に掛ける。置き換えると胴が丸くなる
+        u.body.scale.set((.92 + breathe) * puff, (.82 + breathe) * puff, 1.65);
       }
       if (u.chest) {
         u.chest.position.set(Math.sin(t * gait + .6) * .04, 1.08 + bob * .8 + crouchY * .75, .72);
         u.chest.rotation.z = Math.sin(t * gait + .6) * .04;
+        var chestPuff = enraged ? 1.16 : 1;
+        u.chest.scale.set(.98 * chestPuff, .95 * chestPuff, .95);
       }
       if (u.hips) {
         // 狙いを定める時のお尻フリフリ
@@ -1944,13 +1993,11 @@
         u.hips.rotation.z = wiggle * .55;
         u.hips.rotation.y = wiggle * .7;
       }
-      var enraged = !preview && catEnraged();
-      if (u.body) u.body.scale.setScalar(enraged ? 1.14 : 1);
-      if (u.chest) u.chest.scale.setScalar(enraged ? 1.16 : 1);
       if (u.tailSegs) {
         u.tailSegs.forEach(function (seg, i) {
           var frac = i / (u.tailSegs.length - 1);
-          seg.scale.setScalar(enraged ? 1.45 : 1);
+          var tailPuff = enraged ? 1.45 : 1;
+          seg.scale.set(.88 * tailPuff, .88 * tailPuff, 1.55);
           seg.position.x = Math.sin(t * (enraged ? 11 : state === 'discovered' ? 5.6 : 2.6) - i * .62) * .13 * i * frac
             - clamp(catTurn, -3.2, 3.2) * .05 * i;
           seg.position.y = i * .14 + Math.sin(t * 3.4 - i * .5) * .045 * frac
@@ -1999,6 +2046,7 @@
 
   function finishHunt(won, quit) {
     if (!S || S.mode !== 'hunt') return;
+    clearVenomPuddles();
     S.mode = 'result';
     el('ah-mark').style.display = 'none';
     el('ah-touch').classList.add('ah-hidden');
