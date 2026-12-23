@@ -531,7 +531,7 @@
         facing: bossFacing, state: 'unaware', stateT: 0, alertT: 0, confusedT: 0,
         critChain: 0, critWindow: 0, attack: null, attackCd: 1.2, flash: 0,
         lastKnown: new THREE.Vector3(0, 0, 8.5), vibration: null, vibrationT: 0,
-        flyPhase: 'ground', flyT: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10, seq: null, markT: 0, markKind: '', enrageT: 0, enrageStage: 0, venomStage: 0
+        flyPhase: 'ground', flyT: 0, flyCd: 0, stuckT: 0, windCd: 0, animSeed: Math.random() * 10, seq: null, markT: 0, markKind: '', enrageT: 0, enrageStage: 0, venomStage: 0
       },
       input: { down: false, id: null, sx: 0, sy: 0, x: 0, y: 0, startT: 0, maxDist: 0, croaked: false, vec: { x: 0, y: 0 } },
       vibrationEmitT: 0, damageDealt: 0, crits: 0, parries: 0
@@ -1197,6 +1197,7 @@
     var p = S.player, b = S.boss;
     b.stateT += dt;
     b.attackCd -= dt * BOSS_SPEED * (catEnraged() ? 1.5 : 1);
+    if (b.flyCd > 0) b.flyCd -= dt;
     if (b.enrageT > 0) {
       b.enrageT -= dt;
       if (b.enrageT <= 0) showMsg('ネコの怒りが収まった', 1.2);
@@ -1212,7 +1213,7 @@
     // 背後からのクリティカルだけで地上のまま倒し切れてしまうのを防ぐ。
     // 混乱中はそのまま暴れさせ、混乱が解けて警戒になった時点で飛び立つ。
     if (selectedBoss.id === 'crow' && b.state === 'alert' && b.flyPhase === 'ground' &&
-        b.hp <= b.maxHp / 2 && !b.attack) {
+        b.hp <= b.maxHp / 2 && !b.attack && b.flyCd <= 0) {
       b.flyPhase = 'fly'; b.flyT = 0;
       showMsg('カラスが飛び立った！', 1.3);
       beep(1600, .35, 'sawtooth', .07, 700);
@@ -1308,7 +1309,7 @@
     }
     if (b.attackCd > 0) {
       if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') updateCrowFlight(dt);
-      else if (selectedBoss.id === 'crow' && b.flyPhase === 'ground' && b.hp <= b.maxHp / 2 && !b.seq) {
+      else if (selectedBoss.id === 'crow' && b.flyPhase === 'ground' && b.hp <= b.maxHp / 2 && !b.seq && b.flyCd <= 0) {
         // 体力が半分を切ったら、距離に関係なく飛び立つ
         b.flyPhase = 'fly'; b.flyT = 0;
         showMsg('カラスが飛び立った！', 1.3);
@@ -1365,7 +1366,7 @@
   function updateCrow(dt, d) {
     var p = S.player, b = S.boss;
     var enraged = b.hp <= b.maxHp / 2;
-    if (enraged && b.flyPhase === 'ground') {
+    if (enraged && b.flyPhase === 'ground' && b.flyCd <= 0) {
       b.flyPhase = 'fly'; b.flyT = 0;
       showMsg('カラスが飛び立った！', 1.3);
       beep(1600, .35, 'sawtooth', .07, 700);
@@ -1398,6 +1399,7 @@
       b.attackCd = 2.6;
       b.flyPhase = 'ground';
       b.flyT = 0;
+      b.flyCd = 7; // 降りたらしばらく地上で戦う。すぐには飛び立たない
     }
   }
   function updateSnake(dt, d) {
