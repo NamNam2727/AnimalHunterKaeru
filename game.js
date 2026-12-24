@@ -831,7 +831,7 @@
   function damageBoss(base, label) {
     var p = S.player, b = S.boss;
     // 飛行中のカラスには攻撃が届かない
-    if (selectedBoss.id === 'crow' && (b.flyPhase === 'fly' || b.flyPhase === 'landing')) {
+    if (selectedBoss.id === 'crow' && (b.flyPhase === 'fly' || b.flyPhase === 'landing' || b.flyPhase === 'dive')) {
       popText('届かない', false);
       showMsg('飛んでいて攻撃が届かない', .9);
       return;
@@ -857,7 +857,12 @@
     if (b.hp <= 0) { finishHunt(true, false); return; }
     if (checkCatEnrage() || checkSnakeVenom()) { updateHUD(); return; }
 
-    if (crit && b.critChain >= 3) {
+    if (crit && b.critChain >= 3 && selectedBoss.id === 'crow' && b.state === 'confused') {
+      // 既に混乱中のカラスは、クリティカルを重ねても混乱が延びない。
+      // 延び続けると体力半分以下でも飛び立たず、地上のまま倒し切れてしまう。
+      b.critChain = 0; b.critWindow = 0;
+      showMsg('カラスの混乱は長くは続かない', 1.1);
+    } else if (crit && b.critChain >= 3) {
       b.state = 'confused'; b.confusedT = 6; b.stateT = 0;
       b.critChain = 0; b.critWindow = 0; b.attack = null; b.attackCd = .5;
       showMsg(selectedBoss.name + 'は混乱した！', 1.8);
@@ -975,6 +980,10 @@
       // 飛びかかった体は、着地点にそのまま残る。元の位置へ戻らない
       b.pos.copy(atk.target);
       clampArena(b.pos);
+    }
+    if (atk.type === 'dive') {
+      // 降りた瞬間から数えて7秒間は地上で戦う。すぐには飛び立たない
+      b.flyPhase = 'ground'; b.flyT = 0; b.flyCd = 7;
     }
     if (atk.type === 'bite') b.recoilT = .85;
     if (atk.type === 'venom') spawnVenomPuddle(atk.target);
@@ -1116,7 +1125,8 @@
     if (b.vibrationT > 0) b.vibrationT -= dt;
 
     // ステルスでも、敵の体に触れてしまったら気付かれる
-    if (p.stealth && p.jumpT < 0 && d < selectedBoss.radius + .6 && b.state !== 'discovered') {
+    if (p.stealth && p.jumpT < 0 && d < selectedBoss.radius + .6 && b.state !== 'discovered' &&
+        !(selectedBoss.id === 'crow' && b.flyPhase !== 'ground')) {
       p.stealth = false; p.stillT = 0;
       if (b.state === 'confused') {
         b.state = 'discovered'; b.stateT = 0; b.confusedT = 0; b.attack = null;
@@ -1202,10 +1212,17 @@
       b.enrageT -= dt;
       if (b.enrageT <= 0) showMsg('ネコの怒りが収まった', 1.2);
     }
-    if (b.state !== 'discovered' && b.stuckT > 0) b.stuckT = Math.max(0, b.stuckT - dt * BOSS_SPEED);
+    if (b.stuckT > 0) b.stuckT = Math.max(0, b.stuckT - dt * BOSS_SPEED);
     if (b.flash > 0) b.flash -= dt;
     if (b.markT > 0) b.markT -= dt;
     if (b.attack && S.time >= b.attack.hitAt) resolveBossAttack();
+    if (selectedBoss.id === 'crow' && b.flyPhase === 'landing') {
+      // 着陸は未発見・警戒・発見のどれでも必ず完了させる。
+      // 降下中に発見されて止まると、攻撃が届かないまま空中で戦い続けてしまう。
+      b.landT = (b.landT || 0) + dt * BOSS_SPEED;
+      if (b.landT >= 1) { b.flyPhase = 'ground'; b.flyT = 0; }
+      return;
+    }
     if (b.seq) { updateSeq(dt); return; }
     if (S.mode !== 'hunt') return;
 
@@ -1223,8 +1240,8 @@
     var toPlayer = angleTo(b.pos, p.pos);
 
     if (b.state === 'confused') {
-      if (!b.attack) b.facing += dt * selectedBoss.turn * .8;
-      if (b.attackCd <= 0 && !b.attack && !b.seq) {
+      if (!b.attack && b.stuckT <= 0) b.facing += dt * selectedBoss.turn * .8;
+      if (b.attackCd <= 0 && !b.attack && !b.seq && b.stuckT <= 0) {
         // 居場所は分からないまま、見当違いの方向へ闇雲に攻撃する
         var guess = b.lastKnown.clone().add(new THREE.Vector3((Math.random() - .5) * 9, 0, (Math.random() - .5) * 9));
         clampArena(guess);
@@ -1253,10 +1270,7 @@
     }
 
     if (b.state === 'unaware') {
-      if (selectedBoss.id === 'crow' && b.flyPhase === 'landing') {
-        b.landT = (b.landT || 0) + dt * BOSS_SPEED;
-        if (b.landT >= 1) { b.flyPhase = 'ground'; b.flyT = 0; }
-      } else if (selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0) {
+      if (selectedBoss.id === 'snake' && b.vibration && b.vibrationT > 0) {
         b.facing = turnToward(b.facing, angleTo(b.pos, b.vibration), dt * selectedBoss.turn);
         moveBossToward(b.vibration, 1.55, dt);
       } else if (selectedBoss.id === 'crow') {
@@ -1284,7 +1298,7 @@
       if (b.lookAngle !== undefined && Math.abs(angleDiff(b.lookAngle, b.facing)) < .12) b.lookAngle = undefined;
       var speed = selectedBoss.id === 'cat' ? 1.7 : selectedBoss.id === 'snake' ? 1.8 : 1.25;
       // 向き直っている間は足が止まる
-      if (Math.abs(angleDiff(toPoint, b.facing)) < 1.0) moveBossToward(b.searchPoint, speed, dt);
+      if (b.stuckT <= 0 && Math.abs(angleDiff(toPoint, b.facing)) < 1.0) moveBossToward(b.searchPoint, speed, dt);
       if (dist2D(b.pos, b.searchPoint) < .7) {
         b.searchPhase = 'look';
         b.searchT = 1.1 + Math.random() * .9;
@@ -1297,7 +1311,7 @@
     b.lastKnown.copy(p.pos);
     var turnSpeed = selectedBoss.turn * (catEnraged() ? 1.5 : 1);
     // 攻撃中は向きを固定する。回り込めば攻撃は空を切る
-    if (!b.attack && !b.seq) {
+    if (!b.attack && !b.seq && b.stuckT <= 0) {
       b.facing = turnToward(b.facing, toPlayer, dt * turnSpeed);
     }
     if (b.attack) {
@@ -1305,6 +1319,11 @@
         b.facing = turnToward(b.facing, angleTo(b.pos, b.attack.target), dt * selectedBoss.turn);
       }
       if (selectedBoss.id === 'crow' && b.flyPhase === 'fly') updateCrowFlight(dt);
+      if (selectedBoss.id === 'crow' && b.attack.type === 'dive') {
+        // 風圧とカメラの中心が、降下していく見た目の位置とずれないようにする
+        var diveP = clamp((S.time - b.attack.startAt) / (b.attack.hitAt - b.attack.startAt), 0, 1);
+        b.pos.lerpVectors(b.attack.from, b.attack.target, diveP);
+      }
       return;
     }
     if (b.attackCd > 0) {
@@ -1318,7 +1337,7 @@
       return;
     }
     if (b.seq) return;
-    if (b.stuckT > 0) { b.stuckT -= dt * BOSS_SPEED; return; }
+    if (b.stuckT > 0) return;
     // 向いていない方向へは攻撃しない。まず生き物の速度で向き直る
     // ネコの飛びかかりは、しっかりこちらを向いてからでないと出ない
     var attackGate = selectedBoss.id === 'snake' ? 1.2
@@ -1397,9 +1416,8 @@
     if (b.state === 'discovered' && b.flyT > 2.4 && !b.attack && Math.abs(angleDiff(angleTo(b.pos, p.pos), b.facing)) < .8) {
       startBossAttack('dive', .72, 22, 3.3, p.pos, '');
       b.attackCd = 2.6;
-      b.flyPhase = 'ground';
+      b.flyPhase = 'dive'; // 着地するまでは飛行中。攻撃は届かず、風圧も続く
       b.flyT = 0;
-      b.flyCd = 7; // 降りたらしばらく地上で戦う。すぐには飛び立たない
     }
   }
   function updateSnake(dt, d) {
@@ -1462,7 +1480,7 @@
     var p = S.player, b = S.boss;
     if (b.windCd > 0) b.windCd -= dt * BOSS_SPEED;
     if (selectedBoss.id !== 'crow') return;
-    if (b.flyPhase !== 'fly' && b.flyPhase !== 'landing') return;
+    if (b.flyPhase !== 'fly' && b.flyPhase !== 'landing' && b.flyPhase !== 'dive') return;
     if (b.windCd > 0 || p.jumpT >= 0) return;
     var d = dist2D(p.pos, b.pos);
     if (d > 7.5) return;
@@ -1544,6 +1562,8 @@
     // ボスとのめり込み防止（拘束中は敵の正面に保持される）
     var d = dist2D(p.pos, S.boss.pos);
     if (p.grapple) d = 99;
+    // 空中のカラスの真下は通れる。見えない壁で押し出されない
+    if (selectedBoss.id === 'crow' && S.boss.flyPhase !== 'ground') d = 99;
     var minD = selectedBoss.radius + .55;
     if (d < minD && d > .001) {
       var away = new THREE.Vector3().subVectors(p.pos, S.boss.pos); away.y = 0; away.normalize();
@@ -1675,7 +1695,7 @@
     b.prevFacing = b.facing;
     bossMesh.rotation.x = 0;
     bossMesh.rotation.z = 0;
-    if (selectedBoss.id === 'crow' && b.flyPhase !== 'fly' && Math.abs(b.turnVel) > .35) {
+    if (selectedBoss.id === 'crow' && b.flyPhase === 'ground' && Math.abs(b.turnVel) > .35) {
       // トントンと跳ねながら旋回する
       bossMesh.position.y += Math.abs(Math.sin(t * 15)) * .16;
       bossMesh.rotation.z = clamp(-b.turnVel * .07, -.22, .22);
@@ -1701,7 +1721,7 @@
       windRing.rotation.x = Math.PI / 2;
       scene.add(windRing);
     }
-    var windVisible = selectedBoss.id === 'crow' && (b.flyPhase === 'fly' || b.flyPhase === 'landing');
+    var windVisible = selectedBoss.id === 'crow' && (b.flyPhase === 'fly' || b.flyPhase === 'landing' || b.flyPhase === 'dive');
     windRing.visible = windVisible;
     if (windVisible) {
       windRing.position.set(b.pos.x, .16, b.pos.z);
@@ -1787,7 +1807,7 @@
     var u = bossMesh.userData;
     var state = preview ? 'unaware' : S.boss.state;
     if (selectedBoss.id === 'crow' && u.wingL) {
-      var flying = !preview && (S.boss.flyPhase === 'fly' || S.boss.flyPhase === 'landing');
+      var flying = !preview && (S.boss.flyPhase === 'fly' || S.boss.flyPhase === 'landing' || S.boss.flyPhase === 'dive');
       var anting = state === 'unaware';
       var turnVel = preview ? 0 : (S.boss.turnVel || 0);
       var hopping = !flying && Math.abs(turnVel) > .35;
